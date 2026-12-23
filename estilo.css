@@ -85,6 +85,13 @@ dialog p { margin: 6px 0 12px; color: #48656a; font-size: 14.5px; }
 .lista { display: grid; gap: 8px; }
 .lista button { justify-content: flex-start; min-height: 50px; width: 100%; }
 .lista button[disabled] { opacity: .5; cursor: default; }
+dialog a { display: flex; align-items: center; min-height: 50px; padding: 0 12px; border-radius: 16px; background: #f0f5f5; color: inherit; font-weight: 650; text-decoration: none; }
+dialog a:focus-visible { outline: 3px solid #3277cc; outline-offset: 2px; }
+dialog a.cheia { justify-content: center; }
+.lista .resumo { white-space: normal; text-align: left; }
+.resumo svg { width: 34px; height: 34px; padding: 6px; border-radius: 50%; color: var(--escuro); stroke-width: 3; }
+.resumo b { width: 46px; flex: none; } .resumo span { flex: 1; font-weight: 500; } .resumo small { color: #48656a; font-weight: 500; }
+dialog .mensagem { white-space: pre-line; background: #f0f5f5; border-radius: 14px; padding: 12px; color: inherit; }
 .cheia { width: 100%; margin-top: 10px; min-height: 50px; }
 .minutos { display: flex; gap: 8px; align-items: end; }
 .minutos label { flex: 1; font-weight: 650; }
