@@ -12,7 +12,7 @@ e abra http://localhost:8000.
 
 ## Situação atual
 
-O app aponta para o projeto Supabase `ponte-ao-vivo`. O rodapé mostra "Ao vivo" quando o servidor responde e "Sem conexão" enquanto as tabelas de `servidor/001_marcacoes.sql` não forem gravadas nele. Sem servidor configurado, as marcações ficam só no aparelho e o rodapé mostra "Testar".
+O app aponta para o projeto Supabase `ponte-ao-vivo`. O rodapé mostra "Ao vivo" quando o servidor responde e "Sem conexão" quando não responde. Sem servidor configurado, as marcações ficam só no aparelho e o rodapé mostra "Testar".
 
 Para montar em outro servidor: aplique `servidor/001_marcacoes.sql` num projeto Supabase e troque `SERVIDOR` (endereço e chave pública) no início de `app.js`.
 
