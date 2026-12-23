@@ -4,7 +4,7 @@
   const CHAVE = 'ponte-ao-vivo:v2';
   const CHAVE_ANTIGA = 'ponte-ao-vivo:v1';
   // Endereço e chave pública do servidor (Supabase). Vazio: o app fica no modo de teste, só neste aparelho.
-  const SERVIDOR = { url: '', chave: '' };
+  const SERVIDOR = { url: 'https://sdjjupwlfqnlctnstxxl.supabase.co', chave: 'sb_publishable_xyob7JPrTQSs-BXD7vgz_A_Ta94QA4q' };
   const COMPARTILHA = Boolean(SERVIDOR.url);
   const MINUTO = 60000;
   const FORTE = 20 * MINUTO; // até aqui a cor fica forte
