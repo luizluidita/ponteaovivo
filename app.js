@@ -296,28 +296,76 @@
 
   /* ---------- Veículos ---------- */
 
-  // O movimento é do CSS; aqui só entram o tipo de veículo e a cor marcada na ponte.
-  const TINTAS = ['#faf7e9', '#ffad56', '#75eecb', '#9ebaff'];
+  // Cada faixa é uma fita com os veículos repetidos duas vezes. Só a fita se move, e ao andar
+  // uma repetição inteira ela volta ao início sem emenda: muitos carros, com duas animações.
+  // Medidas em "carros" (a altura de um veículo): distância entre eles e velocidade por segundo.
+  const TINTAS = ['#faf7e9', '#ffad56', '#75eecb', '#9ebaff', '#ff8f8f', '#c9d6da', '#ffe07a'];
+  const TRANSITO = {
+    verde: { distancia: 4.2, velocidade: 3.6 },
+    amarelo: { distancia: 1.55, velocidade: 0.7 },
+    vermelho: { distancia: 1.14, espera: 4000, passo: 900 }, // fila: para, anda um carro, para
+  };
   let parado = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let fitas = [];
+
+  function moverFita(fita, n, distancia, t, faixa) {
+    const y = i => `translateY(${-i * distancia}px)`;
+    if (!t.espera) {
+      const duracao = (n * distancia) / (t.velocidade * (faixa ? 1.2 : 1));
+      return fita.animate([{ transform: y(0) }, { transform: y(n) }], { duration: duracao * 1000, iterations: Infinity });
+    }
+    const ciclo = t.espera + t.passo;
+    const quadros = [];
+    for (let i = 0; i < n; i++) {
+      quadros.push({ transform: y(i), offset: i / n },
+        { transform: y(i), offset: (i + t.espera / ciclo) / n, easing: 'ease-in-out' });
+    }
+    quadros.push({ transform: y(n), offset: 1 });
+    return fita.animate(quadros, { duration: n * ciclo, iterations: Infinity });
+  }
 
   function desenharVeiculos() {
     const g = $('veiculos');
-    const { cor } = situacao('ponte');
+    // Vale a luz da ponte; sem relato nela, o ponto mais travado deste caminho. Sem nenhum relato, pista vazia.
+    const daPonte = situacao('ponte');
+    const { cor, fase } = daPonte.fase === 'nada' ? piorPonto(vista) : daPonte;
     g.hidden = vista.modo === 'pe' || cor === 'nada';
-    g.dataset.cor = cor;
-    if (vista.modo !== 'pe' && g.dataset.modo !== vista.modo) {
-      g.dataset.modo = vista.modo;
-      g.replaceChildren(...TINTAS.map(tinta => {
+    g.dataset.fase = fase || 'nada';
+    const { clientWidth: largura, clientHeight: altura } = g.parentElement;
+    const assinatura = g.hidden || !altura ? '' : [vista.sentido, vista.modo, cor, largura, altura].join('/');
+    if (g.dataset.assinatura === assinatura) return;
+    g.dataset.assinatura = assinatura;
+    fitas.forEach(f => f.cancel());
+    fitas = [];
+    if (!assinatura) { g.replaceChildren(); return; }
+
+    const t = TRANSITO[cor];
+    const carro = Math.min(24, largura * 0.05) * (42 / 22);
+    const distancia = t.distancia * carro;
+    const n = Math.ceil(altura / distancia);
+    g.replaceChildren(...[0, 1].map(faixa => {
+      const fita = el('div', { className: 'fita' });
+      for (let i = 0; i < n * 2; i++) {
+        const k = (i % n) + faixa * 3;
         const s = icone('v-' + vista.modo);
-        s.setAttribute('fill', tinta);
-        return s;
-      }));
-    }
+        s.setAttribute('fill', TINTAS[(k * 3) % TINTAS.length]);
+        // Desalinha um pouco os carros, sem deixar encostar.
+        const folga = ((k * 0.618) % 1) * (distancia - carro) * 0.6;
+        s.style.top = `${i * distancia + folga}px`;
+        fita.append(s);
+      }
+      const animacao = moverFita(fita, n, distancia, { ...t, velocidade: t.velocidade * carro }, faixa);
+      animacao.currentTime = faixa * 1700; // as faixas não andam juntas
+      if (parado) animacao.pause();
+      fitas.push(animacao);
+      return fita;
+    }));
   }
 
   function mostrarPausa() {
     $('pausa').replaceChildren(icone(parado ? 'i-tocar' : 'i-pausa'));
     document.querySelector('.mapa').classList.toggle('pausado', parado);
+    fitas.forEach(f => (parado ? f.pause() : f.play()));
     $('pausa').setAttribute('aria-label', parado ? 'Continuar animação' : 'Pausar animação');
   }
 
@@ -675,6 +723,7 @@
 
   mostrarPausa();
   desenhar();
+  new ResizeObserver(desenharVeiculos).observe(document.querySelector('.mapa'));
   // Busca a cada 10 s nos 2 minutos depois de abrir ou tocar, e a cada 30 s depois, para poupar internet e servidor.
   const atualizar = () => { if (!document.hidden) { desenhar(); if (!relogioPendente()) sincronizar(); } };
   setInterval(() => {

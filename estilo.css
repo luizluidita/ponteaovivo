@@ -34,14 +34,11 @@ h1 { font-size: 17px; margin: 0; flex: 1; white-space: nowrap; }
 .corrente { animation: rio 12s linear infinite; }
 .brilho { animation: brilho 2.5s ease-in-out infinite; }
 #veiculos { position: absolute; left: 40%; width: 20%; inset-block: 0; overflow: hidden; pointer-events: none; }
-#veiculos svg { position: absolute; top: 104%; left: 13%; width: 25%; aspect-ratio: 22 / 42; max-width: 24px; animation: andar 11s linear -3.1s infinite; }
-#veiculos svg:nth-child(2) { left: 62%; animation-duration: 9s; animation-delay: -5s; }
-#veiculos svg:nth-child(3) { animation-delay: -8.5s; }
-#veiculos svg:nth-child(4) { left: 62%; animation-duration: 9s; animation-delay: -1s; }
-#veiculos[data-cor=amarelo] svg { animation-duration: 26s; }
-#veiculos[data-cor=vermelho] svg { animation-play-state: paused; }
+.fita { position: absolute; top: 0; left: 13%; width: 25%; max-width: 24px; will-change: transform; }
+.fita:nth-child(2) { left: 62%; }
+.fita svg { position: absolute; left: 0; width: 100%; aspect-ratio: 22 / 42; }
+#veiculos[data-fase=fraca] { opacity: .55; }
 .pausado * { animation-play-state: paused !important; }
-@keyframes andar { to { top: -12%; } }
 @keyframes rio { to { transform: translateX(64px); } }
 @keyframes brilho { 50% { opacity: .32; } }
 .cidade { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 5px 13px; border-radius: 14px;
