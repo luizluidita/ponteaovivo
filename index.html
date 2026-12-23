@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Ponte ao Vivo</title>
+<meta name="description" content="Marque como está a travessia da Ponte da Amizade, entre Ciudad del Este e Foz do Iguaçu.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#071f29">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icones/icone-180.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-carro" viewBox="0 0 24 24"><path d="M3 11l2-6h14l2 6v7H3zM3 11h18M6 14h2m8 0h2M5 18v2m14-2v2"/></symbol>
+    <symbol id="i-moto" viewBox="0 0 24 24"><path d="M8 16a3 3 0 1 1-6 0 3 3 0 1 1 6 0m14 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0M5 16l5-7h6l-5 7H5m14 0L15 5h-3M5 9h5"/></symbol>
+    <symbol id="i-pe" viewBox="0 0 24 24"><path d="M14 4a1.600 1.600 0 1 1-3.200 0A1.600 1.600 0 0 1 14 4M6 13l2-4 5-1 3 4h3m-6-4-2 7 4 2 1 5m-5-7-5 6"/></symbol>
+    <symbol id="i-troca" viewBox="0 0 24 24"><path d="M3 8h17l-4-4m5 12H4l4 4"/></symbol>
+    <symbol id="i-baixar" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="i-pino" viewBox="0 0 24 24"><path d="M19 10c0 5-7 12-7 12S5 15 5 10a7 7 0 0 1 14 0M14 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></symbol>
+    <symbol id="i-policia" viewBox="0 0 24 24"><path d="M3 21h18M5 18v-5a7 7 0 0 1 14 0v5zM12 1v2M2 5l2 2m18-2-2 2M9 13q0-3 3-3"/></symbol>
+    <symbol id="i-nada" viewBox="0 0 24 24"><path d="M9 9.200a3 3 0 1 1 4.300 2.700c-.9.500-1.300 1-1.300 2M12 17.300v.1"/></symbol>
+    <symbol id="i-verde" viewBox="0 0 24 24"><path d="M5.500 12.500l4.500 4.500 8.500-9.500"/></symbol>
+    <symbol id="i-amarelo" viewBox="0 0 24 24"><path d="M9 6.500v11M15 6.500v11"/></symbol>
+    <symbol id="i-vermelho" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+    <symbol id="i-pausa" viewBox="0 0 24 24"><path d="M9 7v10M15 7v10"/></symbol>
+    <symbol id="i-tocar" viewBox="0 0 24 24"><path d="M9 6.500v11l8.500-5.500z"/></symbol>
+    <symbol id="b-br" viewBox="0 0 20 14"><path fill="#1f9d4d" d="M0 0h20v14H0z"/><path fill="#ffd84a" d="M10 1.800L18 7l-8 5.200L2 7z"/><circle cx="10" cy="7" r="2.900" fill="#24468f"/></symbol>
+    <symbol id="b-py" viewBox="0 0 20 14"><path fill="#fff" d="M0 0h20v14H0z"/><path fill="#d9342f" d="M0 0h20v4.670H0z"/><path fill="#2150a8" d="M0 9.330h20V14H0z"/><circle cx="10" cy="7" r="1.500" fill="none" stroke="#3b8a4d" stroke-width=".7"/></symbol>
+    <symbol id="v-carro" viewBox="0 0 22 42"><rect x="1" y="1" width="20" height="40" rx="6"/><path fill="#102e40" d="M4 10Q11 6 18 10L16 16H6ZM4 32L6 27H16L18 32Z"/><path stroke="#fff" stroke-width="3" d="M3 3h5m6 0h5"/><path stroke="#fd5465" stroke-width="3" d="M3 39h5m6 0h5"/></symbol>
+    <symbol id="v-moto" viewBox="0 0 22 42"><rect x="8" y="2" width="6" height="38" rx="3" fill="#102e40"/><path d="M3 11h16" stroke="#d6e4e8" stroke-width="3" stroke-linecap="round"/><ellipse cx="11" cy="23" rx="8" ry="9"/><circle cx="11" cy="18" r="5" fill="#102e40"/><path d="M9 39h4" stroke="#fd5465" stroke-width="3"/></symbol>
+  </defs>
+</svg>
+
+<div class="app">
+  <header class="topo">
+    <img src="icones/marca.svg" alt="" width="34" height="34">
+    <h1>Ponte ao Vivo</h1>
+    <button id="instalar" class="principal"><svg><use href="#i-baixar"/></svg>Instalar app</button>
+  </header>
+
+  <div class="filtros">
+    <button id="sentido"><span id="sentido-texto">CDE → Foz</span><svg><use href="#i-troca"/></svg></button>
+    <div class="modos" role="group" aria-label="Como você vai atravessar">
+      <button data-modo="carro" aria-label="Carro"><svg><use href="#i-carro"/></svg><span>Carro</span></button>
+      <button data-modo="moto" aria-label="Moto"><svg><use href="#i-moto"/></svg><span>Moto</span></button>
+      <button data-modo="pe" aria-label="A pé"><svg><use href="#i-pe"/></svg><span>A pé</span></button>
+    </div>
+  </div>
+
+  <main class="mapa">
+    <svg class="desenho" viewBox="0 0 360 460" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+      <pattern id="quadras" width="92" height="64" patternUnits="userSpaceOnUse" patternTransform="rotate(-24)"><rect width="92" height="64" fill="#173847"/><rect x="3" y="3" width="86" height="58" rx="5" fill="#102c38"/><path d="M12 17h25m9 0h32m-64 26h12m8 0h44" stroke="#143340" stroke-width="12"/></pattern>
+      <pattern id="ondas" width="64" height="34" patternUnits="userSpaceOnUse"><path d="M0 10h16m10 0h3M30 28h22m4 0h6" stroke="#7fede6" opacity=".32" stroke-width="1.5" stroke-linecap="round"/></pattern>
+      <linearGradient id="agua" x2=".18" y2="1"><stop stop-color="#075366"/><stop offset=".52" stop-color="#08748a"/><stop offset="1" stop-color="#074457"/></linearGradient>
+      <path id="rio" d="M-80 126Q140 218 410 113V307Q155 266 -80 342Z"/>
+      <clipPath id="margem"><use href="#rio"/></clipPath>
+      <pattern id="postes" width="72" height="36" patternUnits="userSpaceOnUse"><circle cx="3" cy="12" r="2" fill="#fce0a0"/><circle cx="69" cy="12" r="2" fill="#fce0a0"/></pattern>
+      </defs>
+      <rect width="360" height="460" fill="url(#quadras)"/>
+      <path d="M0 75L180 5L360 72M0 385L180 458L360 385" stroke="#254651" stroke-width="10" fill="none"/>
+      <use href="#rio" fill="url(#agua)" stroke="#20534c" stroke-width="20"/>
+      <use href="#rio" fill="url(#agua)" stroke="#2b7567" stroke-width="4"/>
+      <g clip-path="url(#margem)">
+      <rect class="corrente" x="-80" y="90" width="510" height="275" fill="url(#ondas)"/></g>
+      <text x="24" y="236" font-size="12" font-style="italic" fill="#c4f9fd">Rio Paraná</text>
+      <path d="M180 0V460" stroke="#071f29" stroke-opacity=".4" stroke-width="89"/>
+      <path d="M180 0V460" stroke="#6f909a" stroke-width="74"/>
+      <path d="M180 0V460" stroke="#293d4a" stroke-width="65"/>
+      <path d="M180 0V460" stroke="#c7d5d2" stroke-dasharray="7 8" stroke-width="1.6"/>
+      <path d="M150 0V460M210 0V460" stroke="#edc381" stroke-width="1.4"/>
+      <rect class="brilho" x="144" y="0" width="72" height="460" fill="url(#postes)"/>
+      </svg>
+    <div id="veiculos" aria-hidden="true"></div>
+    <div class="cidade norte" id="destino"></div>
+    <div class="cidade sul" id="origem"></div>
+    <div id="luzes"></div>
+    <button id="pausa" aria-label="Pausar animação"><svg><use href="#i-pausa"/></svg></button>
+    <div id="aviso" hidden><span role="status" id="aviso-texto"></span><button id="desfazer">Desfazer</button></div>
+  </main>
+
+  <nav class="acoes" aria-label="Marcações">
+    <button id="fila" class="principal"><svg><use href="#i-pino"/></svg>Marcar fila</button>
+    <button id="policia"><svg><use href="#i-policia"/></svg>Polícia</button>
+    <button id="menu" aria-label="Mais opções"><svg class="cheio" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+  </nav>
+  <footer><span id="dica">Toque na luz para mudar a cor</span><button id="simulacao">Simulação</button></footer>
+</div>
+
+<dialog id="folha" aria-labelledby="folha-titulo">
+  <div class="folha-topo"><h2 id="folha-titulo"></h2><button id="fechar" aria-label="Fechar">✕</button></div>
+  <div id="folha-corpo"></div>
+  <p class="seguranca">Use apenas como passageiro ou com segurança, fora do trânsito.</p>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>
