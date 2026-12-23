@@ -120,6 +120,9 @@
     return v && agora() - v.t < VALE && v.valor ? v : null;
   };
 
+  // Fila só aparece se a maioria não diz que está fluindo; senão a luz se contradiz.
+  const filaVisivel = (id, onde) => (situacao(id, onde).cor === 'verde' ? null : ultimoValido(id, 'fila', onde));
+
   // Maioria dos últimos 20 min (no empate, a mais recente); sem ninguém nesse prazo, a última da hora.
   function situacao(id, onde) {
     const todos = doTipo(id, 'cor', onde);
@@ -180,6 +183,8 @@
   const ESPERA_ENVIO = 5000; // tempo para desfazer antes de os outros verem
   let ligado = null;         // null: ainda não tentou; true ou false: última tentativa
   let enviando = false;
+  let ultimaBusca = 0;
+  let ultimoToque = Date.now();
   let relogioEnvio = null;
   const relogioPendente = () => relogioEnvio !== null;
 
@@ -189,6 +194,7 @@
       headers: { apikey: SERVIDOR.chave, 'Content-Type': 'application/json' },
       body: JSON.stringify({ p_aparelho: aparelho, ...corpo }),
       signal: AbortSignal.timeout(15000),
+      keepalive: true, // termina o envio mesmo se a pessoa sair do app
     });
     if (!r.ok) throw Object.assign(new Error(`${funcao}: ${r.status}`), { status: r.status });
     return r.status === 204 ? null : r.json();
@@ -203,10 +209,11 @@
   // Compara o que é meu com o que o servidor já tem e manda só a diferença. Sem internet, fica para a próxima vez.
   async function enviar() {
     const locais = Object.fromEntries(meus().map(v => [`${v.k}|${v.tipo}`, [v.valor || null, v.t]]));
-    for (const id of new Set([...Object.keys(enviados), ...Object.keys(locais)])) {
+    // Tudo de uma vez: ao sair do app, o celular congela a página e não haveria tempo de esperar um por um.
+    await Promise.all([...new Set([...Object.keys(enviados), ...Object.keys(locais)])].map(async id => {
       const [k, tipo] = id.split('|');
       const novo = locais[id];
-      if (novo && String(novo) === String(enviados[id])) continue;
+      if (novo && String(novo) === String(enviados[id])) return;
       if (novo) {
         await chamar('votar', { p_k: k, p_tipo: tipo, p_valor: tipo === 'policia' && novo[0] ? 'sim' : novo[0], p_ha: Math.max(0, Math.round((Date.now() - novo[1]) / 1000)) })
           .catch(e => { if (e.status !== 400) throw e; }); // recusada de vez: não trava as próximas
@@ -216,13 +223,14 @@
         delete enviados[id];
       }
       salvar();
-    }
+    }));
   }
 
   async function sincronizar() {
     if (!COMPARTILHA) return;
     if (enviando) { agendarEnvio(); return; }
     enviando = true;
+    ultimaBusca = Date.now();
     try {
       await enviar();
       const lista = await chamar('ler', {});
@@ -261,7 +269,7 @@
     }
     pontos().forEach((p, i) => {
       const s = situacao(p.id);
-      const fila = ultimoValido(p.id, 'fila');
+      const fila = filaVisivel(p.id);
       const policia = ultimoValido(p.id, 'policia');
       const b = area.children[i];
       b.dataset.cor = s.cor;
@@ -346,7 +354,11 @@
 
   function marcar(p, cor) {
     fechar();
-    alterar(`${p.nome}: ${SIGNIFICADO[cor].toLowerCase()}. Vale até ${hora(agora() + VALE)}`, () => votar(p.id, 'cor', cor));
+    alterar(`${p.nome}: ${SIGNIFICADO[cor].toLowerCase()}. Vale até ${hora(agora() + VALE)}`, () => {
+      votar(p.id, 'cor', cor);
+      // Quem diz que está fluindo retira a fila que tinha marcado ali.
+      if (cor === 'verde') dados.votos = dados.votos.filter(v => !(v.quem === 'eu' && v.tipo === 'fila' && v.k === chave(p.id)));
+    });
   }
 
   function folhaLuz(p) {
@@ -445,7 +457,7 @@
 
   // Pontos com relato válido num sentido e modo, com a fila de cada um.
   const comRelato = onde => PONTOS[onde.modo]
-    .map(p => ({ p, ...situacao(p.id, onde), fila: ultimoValido(p.id, 'fila', onde)?.valor }))
+    .map(p => ({ p, ...situacao(p.id, onde), fila: filaVisivel(p.id, onde)?.valor }))
     .filter(s => s.fase !== 'nada');
 
   // Resumo de um caminho: vale o ponto mais travado.
@@ -663,10 +675,24 @@
 
   mostrarPausa();
   desenhar();
-  // A idade das marcações muda sozinha; com o app escondido, não gasta internet.
+  // Busca a cada 10 s nos 2 minutos depois de abrir ou tocar, e a cada 30 s depois, para poupar internet e servidor.
   const atualizar = () => { if (!document.hidden) { desenhar(); if (!relogioPendente()) sincronizar(); } };
-  setInterval(atualizar, 30000);
-  document.addEventListener('visibilitychange', atualizar);
+  setInterval(() => {
+    const espera = Date.now() - ultimoToque < 2 * MINUTO ? 10000 : 30000;
+    if (Date.now() - ultimaBusca >= espera - 500) atualizar();
+  }, 10000);
+  addEventListener('pointerdown', () => { ultimoToque = Date.now(); });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      ultimoToque = Date.now();
+      atualizar();
+    } else if (COMPARTILHA && relogioPendente()) {
+      // Saiu do app antes dos 5 s de desfazer: envia já.
+      clearTimeout(relogioEnvio);
+      relogioEnvio = null;
+      enviar().catch(() => {}); // sem internet, vai na próxima vez que abrir
+    }
+  });
   addEventListener('online', atualizar);
   sincronizar();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
