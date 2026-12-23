@@ -12,7 +12,16 @@ e abra http://localhost:8000.
 
 ## Situação atual
 
-As marcações ficam só no aparelho de quem marcou, e a tela avisa "Simulação". Compartilhar entre pessoas depende de um servidor, que ainda não existe.
+As marcações ficam só no aparelho de quem marcou. Compartilhar entre pessoas depende de um servidor, que ainda não existe.
+
+Regras de validade (em teste, constantes `FORTE` e `VALE` em `app.js`):
+
+- até 20 minutos a cor fica forte e vale a maioria; no empate, a marcação mais recente;
+- de 20 minutos a 1 hora a cor fica fraca e vale a última marcação;
+- depois de 1 hora a luz volta a cinza, e o cartão mostra o último relato;
+- cada aparelho tem um voto por luz.
+
+O botão "Testar" no rodapé adianta o relógio e inventa outras pessoas. É só para validação: tirar antes de juntar ao `main`.
 
 ## Arquivos
 

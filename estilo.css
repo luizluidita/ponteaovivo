@@ -68,7 +68,7 @@ h1 { font-size: 17px; margin: 0; flex: 1; white-space: nowrap; }
 .acoes { display: grid; grid-template-columns: 1fr 1fr 56px; gap: 8px; }
 .acoes button { min-height: 50px; padding: 0 6px; }
 footer { display: flex; justify-content: space-between; align-items: center; color: var(--suave); font-size: 13px; padding: 0 4px; }
-#simulacao { background: none; border: 0; min-height: 28px; padding: 0 4px; font-weight: 500; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+#teste { min-height: 40px; padding: 0 16px; font-size: 14px; border-radius: 12px; }
 
 dialog { width: 100%; max-width: 520px; max-height: 93vh; max-height: 93dvh; margin: auto auto 0; border: 0; border-radius: 24px 24px 0 0; background: #fff; color: #10373c; color-scheme: light; padding: 12px 18px calc(16px + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
 dialog::backdrop { background: #082e38a3; }
@@ -120,3 +120,41 @@ dialog p { margin: 6px 0 12px; color: #48656a; font-size: 14.5px; }
   dialog { border-radius: 24px; margin: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .corrente, .brilho { animation: none; } }
+
+/* ---------- Idade, votos e cartão das luzes ---------- */
+.luz { --anel: 5px; }
+.luz .cor { border: 0; box-shadow: none; background: none; }
+.luz .cor::before { content: ""; position: absolute; inset: calc(var(--anel) * -1); border-radius: 50%; background: conic-gradient(var(--c) var(--resta, 0%), #3b5a66 0); border: 2px solid var(--escuro); }
+.luz .cor::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--c); border: 2px solid var(--escuro); }
+.luz .cor > svg { position: relative; z-index: 1; }
+.luz .selo { z-index: 2; }
+.luz[data-fase=fraca] .cor::after { background: color-mix(in srgb, var(--c) 38%, #17323d); }
+.luz[data-fase=fraca] .cor { color: #fff; }
+.luz[data-fase=nada] .cor::before { background: #3b5a66; }
+.luz .nome { margin-top: 5px; display: grid; justify-items: center; line-height: 17px; padding: 3px 8px; }
+.luz small { margin: 0; display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+.luz small svg { width: 12px; height: 12px; stroke-width: 2.6; margin-left: 4px; }
+.outra { position: absolute; z-index: 2; right: -13px; bottom: -7px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--o); border: 3px solid var(--escuro); }
+.outra svg { width: 16px; height: 16px; stroke-width: 4; }
+
+
+.situacao { display: grid; grid-template-columns: 52px 1fr; gap: 12px; align-items: center; margin: 4px 0 12px; }
+.situacao b { display: block; font-size: 19px; line-height: 1.2; }
+.situacao span { color: #48656a; font-size: 14.5px; }
+.bola { width: 52px; height: 52px; padding: 11px; border-radius: 50%; color: var(--escuro); fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.votos { display: grid; gap: 6px; margin: 0 0 12px; }
+.votos div { display: grid; grid-template-columns: 66px 1fr 84px; gap: 8px; align-items: center; font-size: 14.5px; }
+.votos i { display: block; height: 16px; border-radius: 8px; background: var(--v); }
+.votos em { font-style: normal; text-align: right; }
+.trio { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.trio button { flex-direction: column; min-height: 100px; background: #f0f5f5; }
+.trio .bola { width: 48px; height: 48px; }
+dialog .ainda { width: 100%; min-height: 58px; font-size: 17px; }
+.minha { width: 100%; margin-top: 10px; background: none !important; text-decoration: underline; }
+.fases { display: grid; gap: 12px; margin-top: 6px; }
+.fases div { display: grid; grid-template-columns: 48px 1fr; gap: 12px; align-items: center; }
+.fases .bola { width: 48px; height: 48px; }
+@container (max-height: 380px) { .luz { --anel: 4px; } .luz .nome { line-height: 15px; padding-block: 1px; margin-top: 4px; } .outra { width: 24px; height: 24px; } }
+.luz { width: max-content; }
+@container (max-height: 460px) { .luz[data-ponto=esquerda], .luz[data-ponto=direita] { top: 19%; } .luz[data-ponto=ponte] { top: 52%; } }
+#aviso { min-height: 48px; }

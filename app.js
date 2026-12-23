@@ -1,9 +1,13 @@
 (() => {
   'use strict';
 
-  const CHAVE = 'ponte-ao-vivo:v1';
+  const CHAVE = 'ponte-ao-vivo:v2';
+  const CHAVE_ANTIGA = 'ponte-ao-vivo:v1';
+  const MINUTO = 60000;
+  const FORTE = 20 * MINUTO; // até aqui a cor fica forte
+  const VALE = 60 * MINUTO;  // depois disso a marcação deixa de valer
   const CORES = ['verde', 'amarelo', 'vermelho'];
-  const SIGNIFICADO = { nada: 'sem relato', verde: 'fluindo', amarelo: 'lento', vermelho: 'parado' };
+  const SIGNIFICADO = { nada: 'Sem relato', verde: 'Fluindo', amarelo: 'Lento', vermelho: 'Parado' };
   const MODOS = { carro: 'Carro', moto: 'Moto', pe: 'A pé' };
   const FILAS = [['30 min', '30m'], ['1 hora', '1h'], ['2 horas', '2h'], ['3 horas ou mais', '3h+']];
   const MAX_DESFAZER = 30;
@@ -23,11 +27,17 @@
     e.append(...filhos);
     return e;
   };
-  const icone = nome => {
+  const icone = (nome, classe) => {
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     const u = document.createElementNS('http://www.w3.org/2000/svg', 'use');
     u.setAttribute('href', '#' + nome);
+    if (classe) s.setAttribute('class', classe);
     s.append(u);
+    return s;
+  };
+  const bola = cor => {
+    const s = icone('i-' + cor, 'bola');
+    s.style.background = `var(--${cor})`;
     return s;
   };
   const hora = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -40,15 +50,29 @@
 
   /* ---------- Estado ---------- */
 
-  // marcas["sentido/modo/ponto"] = { cor, quando, fila, policia }
-  let dados = { marcas: {}, travessias: [], emCurso: null };
+  // votos: { k: "sentido/modo/ponto", tipo: 'cor' | 'fila' | 'policia', valor, quem, t }
+  let dados = { votos: [], travessias: [], emCurso: null };
   let vista = { sentido: 'foz', modo: 'carro' };
   let desfeitos = [];
+  let adianto = 0; // só no modo de teste: quanto o relógio foi adiantado
+  const agora = () => Date.now() + adianto;
 
+  function carregar() {
+    const novo = JSON.parse(localStorage.getItem(CHAVE));
+    if (novo) return novo;
+    const antigo = JSON.parse(localStorage.getItem(CHAVE_ANTIGA));
+    if (!antigo?.dados) return null;
+    const { marcas = {}, ...resto } = antigo.dados;
+    const votos = Object.entries(marcas).flatMap(([k, m]) => [['cor', m.cor === 'nada' ? null : m.cor], ['fila', m.fila], ['policia', m.policia]]
+      .filter(([, valor]) => valor).map(([tipo, valor]) => ({ k, tipo, valor, quem: 'eu', t: m.quando })));
+    return { dados: { ...resto, votos }, vista: antigo.vista };
+  }
   try {
-    const salvo = JSON.parse(localStorage.getItem(CHAVE));
-    if (salvo && salvo.dados) {
+    const salvo = carregar();
+    if (salvo?.dados) {
       dados = { ...dados, ...salvo.dados };
+      // Fora votos de mais de um dia e os feitos com o relógio de teste adiantado.
+      dados.votos = dados.votos.filter(v => v.t <= Date.now() && Date.now() - v.t < 24 * VALE);
       if (PONTOS[salvo.vista?.modo]) vista.modo = salvo.vista.modo;
       if (salvo.vista?.sentido === 'cde') vista.sentido = 'cde';
     }
@@ -59,7 +83,47 @@
   };
   const pontos = () => PONTOS[vista.modo];
   const chave = id => `${vista.sentido}/${vista.modo}/${id}`;
-  const marca = id => dados.marcas[chave(id)] || { cor: 'nada' };
+
+  const idade = t => {
+    const min = Math.floor((agora() - t) / MINUTO);
+    return min < 1 ? 'agora' : `há ${min} min`;
+  };
+  const quando = t => (dia(t) === dia(agora()) ? `às ${hora(t)}` : `em ${dia(t)}, às ${hora(t)}`);
+  const pessoas = n => (n === 1 ? '1 pessoa' : `${n} pessoas`);
+
+  // Uma pessoa tem um voto por luz: marcar de novo troca o voto anterior.
+  function votar(id, tipo, valor, quem = 'eu', t = agora()) {
+    const k = chave(id);
+    dados.votos = dados.votos.filter(v => !(v.k === k && v.tipo === tipo && v.quem === quem));
+    dados.votos.push({ k, tipo, valor, quem, t });
+  }
+  const doTipo = (id, tipo) => dados.votos.filter(v => v.k === chave(id) && v.tipo === tipo && v.t <= agora()).sort((a, b) => b.t - a.t);
+  const ultimoValido = (id, tipo) => {
+    const v = doTipo(id, tipo)[0];
+    return v && agora() - v.t < VALE && v.valor ? v : null;
+  };
+
+  // Maioria dos últimos 20 min (no empate, a mais recente); sem ninguém nesse prazo, a última da hora.
+  function situacao(id) {
+    const todos = doTipo(id, 'cor');
+    const ultimo = todos[0] || null;
+    const vivos = todos.filter(v => agora() - v.t < VALE);
+    if (!vivos.length) return { fase: 'nada', cor: 'nada', ultimo, contagem: [] };
+    const fortes = vivos.filter(v => agora() - v.t <= FORTE);
+    const contar = lista => CORES.map(cor => {
+      const l = lista.filter(v => v.valor === cor);
+      return { cor, n: l.length, t: l[0]?.t ?? -Infinity };
+    }).filter(c => c.n).sort((a, b) => b.n - a.n || b.t - a.t);
+    if (!fortes.length) {
+      const c = contar(vivos).find(x => x.cor === ultimo.valor);
+      return { fase: 'fraca', cor: c.cor, n: c.n, t: c.t, ultimo, contagem: [c] };
+    }
+    const contagem = contar(fortes);
+    const [c, outra] = contagem;
+    const total = fortes.length;
+    return { fase: 'forte', cor: c.cor, n: c.n, t: c.t, ultimo, contagem, outra: outra && outra.n / total >= 1 / 3 ? outra.cor : null };
+  }
+
 
   // Toda alteração passa por aqui, para que sempre possa ser desfeita.
   function alterar(texto, mudar) {
@@ -70,10 +134,6 @@
     desenhar();
     avisar(texto, true);
   }
-  const mudarMarca = (id, mudanca) => {
-    dados.marcas[chave(id)] = { ...marca(id), ...mudanca, quando: Date.now() };
-  };
-
   function desfazer() {
     const anterior = desfeitos.pop();
     if (!anterior) return;
@@ -112,29 +172,34 @@
       area.replaceChildren(...pontos().map(p => {
         const b = el('button', { className: 'luz' });
         b.dataset.ponto = p.id;
-        b.addEventListener('click', () => trocarCor(p));
+        b.addEventListener('click', () => folhaLuz(p));
         return b;
       }));
     }
     pontos().forEach((p, i) => {
-      const m = marca(p.id);
+      const s = situacao(p.id);
+      const fila = ultimoValido(p.id, 'fila');
+      const policia = ultimoValido(p.id, 'policia');
       const b = area.children[i];
-      b.dataset.cor = m.cor;
-      const cor = el('span', { className: 'cor' }, icone('i-' + m.cor));
-      if (m.fila) cor.append(el('span', { className: 'selo f', textContent: m.fila }));
-      if (m.policia) cor.append(el('span', { className: 'selo p' }, icone('i-policia')));
-      const nome = el('span', { className: 'nome', textContent: p.nome });
-      if (m.quando) nome.append(el('small', { textContent: hora(m.quando) }));
-      b.replaceChildren(cor, nome);
-      b.setAttribute('aria-label', `${p.nome}: ${SIGNIFICADO[m.cor]}` + (m.fila ? `, fila de ${m.fila}` : '') +
-        (m.policia ? ', polícia no local' : '') + (m.quando ? `, marcado às ${hora(m.quando)}` : '') + '. Tocar para mudar a cor');
+      b.dataset.cor = s.cor;
+      b.dataset.fase = s.fase;
+      b.style.setProperty('--resta', s.t === undefined ? '0%' : `${Math.round((1 - (agora() - s.t) / VALE) * 100)}%`);
+      const cor = el('span', { className: 'cor' }, icone('i-' + s.cor));
+      if (fila) cor.append(el('span', { className: 'selo f', textContent: fila.valor }));
+      if (policia) cor.append(el('span', { className: 'selo p' }, icone('i-policia')));
+      if (s.outra) {
+        const o = el('span', { className: 'outra' }, icone('i-' + s.outra));
+        o.style.setProperty('--o', `var(--${s.outra})`);
+        cor.append(o);
+      }
+      const detalhe = s.fase === 'nada' ? el('small', { textContent: 'sem relato' })
+        : el('small', {}, idade(s.t), icone('i-gente'), String(s.n));
+      b.replaceChildren(cor, el('span', { className: 'nome' }, p.nome, detalhe));
+      b.setAttribute('aria-label', `${p.nome}: ` + (s.fase === 'nada' ? 'sem relato agora' : `${SIGNIFICADO[s.cor].toLowerCase()}, ${pessoas(s.n)}, ${idade(s.t)}`) +
+        (s.outra ? `, opiniões divididas com ${SIGNIFICADO[s.outra].toLowerCase()}` : '') + (fila ? `, fila de ${fila.valor}` : '') +
+        (policia ? ', polícia no local' : '') + '. Tocar para ver e marcar');
     });
     desenharVeiculos();
-  }
-
-  function trocarCor(p) {
-    const cor = CORES[(CORES.indexOf(marca(p.id).cor) + 1) % CORES.length];
-    alterar(`${p.nome}: ${SIGNIFICADO[cor]}`, () => mudarMarca(p.id, { cor }));
   }
 
   /* ---------- Veículos ---------- */
@@ -145,7 +210,7 @@
 
   function desenharVeiculos() {
     const g = $('veiculos');
-    const { cor } = marca('ponte');
+    const { cor } = situacao('ponte');
     g.hidden = vista.modo === 'pe' || cor === 'nada';
     g.dataset.cor = cor;
     if (vista.modo !== 'pe' && g.dataset.modo !== vista.modo) {
@@ -195,19 +260,69 @@
     return b;
   };
 
+  function marcar(p, cor) {
+    fechar();
+    alterar(`${p.nome}: ${SIGNIFICADO[cor].toLowerCase()}. Vale até ${hora(agora() + VALE)}`, () => votar(p.id, 'cor', cor));
+  }
+
+  function folhaLuz(p) {
+    const s = situacao(p.id);
+    const viva = s.fase !== 'nada';
+    const texto = el('div');
+    if (!viva) {
+      texto.append(el('b', { textContent: 'Sem relato agora' }), el('span', {
+        textContent: s.ultimo ? `Último relato: ${SIGNIFICADO[s.ultimo.valor].toLowerCase()}, ${quando(s.ultimo.t)}` : 'Ninguém marcou ainda',
+      }));
+    } else {
+      texto.append(el('b', { textContent: s.outra ? `${SIGNIFICADO[s.cor]}, mas há dúvida` : SIGNIFICADO[s.cor] }),
+        el('span', { textContent: `${pessoas(s.n)}, ${idade(s.t)}` + (s.fase === 'fraca' ? '. Pode já ter mudado.' : '') }));
+    }
+    const partes = [el('div', { className: 'situacao' }, bola(s.cor), texto)];
+
+    if (s.contagem.length > 1) {
+      const maior = s.contagem[0].n;
+      partes.push(el('div', { className: 'votos' }, ...s.contagem.map(c => {
+        const barra = el('i');
+        barra.style.cssText = `--v:var(--${c.cor});width:${(c.n / maior) * 100}%`;
+        return el('div', {}, el('span', { textContent: SIGNIFICADO[c.cor] }), el('span', {}, barra), el('em', { textContent: pessoas(c.n) }));
+      })));
+    }
+
+    if (viva) partes.push(botao(`Ainda está ${SIGNIFICADO[s.cor].toLowerCase()}`, 'ainda principal', () => marcar(p, s.cor)));
+    partes.push(el('h3', { textContent: viva ? 'Mudou? Como está agora:' : 'Como está agora?' }),
+      el('div', { className: 'trio' }, ...CORES.filter(c => c !== s.cor).map(c => {
+        const b = botao('', '', () => marcar(p, c));
+        b.append(bola(c), SIGNIFICADO[c]);
+        return b;
+      })));
+
+    const minha = doTipo(p.id, 'cor').find(v => v.quem === 'eu' && agora() - v.t < VALE);
+    if (minha) partes.push(botao(`Apagar minha marcação (${SIGNIFICADO[minha.valor].toLowerCase()})`, 'minha', () => {
+      fechar();
+      alterar(`${p.nome}: sua marcação foi apagada`, () => { dados.votos = dados.votos.filter(v => v !== minha); });
+    }));
+    abrir(p.nome, ...partes);
+  }
+
   function folhaFila() {
     let ponto = pontos().find(p => p.id === 'acesso');
     const tempos = el('div');
     const mostrarTempos = () => {
-      const m = marca(ponto.id);
-      const caixa = escolha(FILAS.map(([nome, curto]) => [curto, nome]), m.fila, fila => {
+      const atual = ultimoValido(ponto.id, 'fila')?.valor;
+      const caixa = escolha(FILAS.map(([nome, curto]) => [curto, nome]), atual, fila => {
         fechar();
-        alterar(`${ponto.nome}: fila de ${fila}`, () => mudarMarca(ponto.id, { fila, cor: fila === '30m' ? 'amarelo' : 'vermelho' }));
+        alterar(`${ponto.nome}: fila de ${fila}. Vale até ${hora(agora() + VALE)}`, () => {
+          votar(ponto.id, 'fila', fila);
+          votar(ponto.id, 'cor', fila === '30m' ? 'amarelo' : 'vermelho');
+        });
       });
       tempos.replaceChildren(caixa);
-      if (m.fila) tempos.append(botao('Tirar a fila daqui', 'cheia', () => {
+      if (atual) tempos.append(botao('Tirar a fila daqui', 'cheia', () => {
         fechar();
-        alterar(`${ponto.nome}: sem fila`, () => mudarMarca(ponto.id, { fila: null, cor: 'verde' }));
+        alterar(`${ponto.nome}: sem fila`, () => {
+          votar(ponto.id, 'fila', null);
+          votar(ponto.id, 'cor', 'verde');
+        });
       }));
     };
     mostrarTempos();
@@ -218,10 +333,10 @@
 
   function folhaPolicia() {
     abrir('Polícia', el('p', { textContent: 'Toque no local para marcar. Toque de novo para tirar.' }),
-      escolha(pontos().map(p => [p, p.nome + (marca(p.id).policia ? ' ✓' : '')]), null, p => {
-        const policia = !marca(p.id).policia;
+      escolha(pontos().map(p => [p, p.nome + (ultimoValido(p.id, 'policia') ? ' ✓' : '')]), null, p => {
+        const policia = !ultimoValido(p.id, 'policia');
         fechar();
-        alterar(policia ? `${p.nome}: polícia no local` : `${p.nome}: sem polícia`, () => mudarMarca(p.id, { policia }));
+        alterar(policia ? `${p.nome}: polícia no local` : `${p.nome}: sem polícia`, () => votar(p.id, 'policia', policia));
       }));
   }
 
@@ -230,22 +345,25 @@
       botao(dados.emCurso ? 'Travessia em andamento' : 'Registrar travessia', '', folhaTravessia),
       botao('Horários', '', folhaHorarios),
       botao('Desfazer última marcação', '', () => { fechar(); desfazer(); }),
-      botao('O que significam as cores', '', folhaCores),
-      botao('Limpar marcações desta tela', '', () => {
+      botao('Como ler as luzes', '', folhaCores),
+      botao('Limpar minhas marcações desta tela', '', () => {
         fechar();
-        alterar('Marcações limpas', () => pontos().forEach(p => { delete dados.marcas[chave(p.id)]; }));
+        const daqui = pontos().map(p => chave(p.id));
+        alterar('Suas marcações desta tela foram limpas', () => { dados.votos = dados.votos.filter(v => v.quem !== 'eu' || !daqui.includes(v.k)); });
       }));
     lista.children[2].disabled = !desfeitos.length;
     abrir('Mais opções', lista);
   }
 
   function folhaCores() {
-    const texto = { nada: 'Cinza: sem relato', verde: 'Verde: trânsito fluindo', amarelo: 'Amarelo: lentidão', vermelho: 'Vermelho: trânsito parado' };
-    abrir('Cores', ...Object.keys(texto).map(c => {
-      const desenho = icone('i-' + c);
-      desenho.style.background = `var(--${c})`;
-      return el('div', { className: 'legenda' }, desenho, texto[c]);
-    }), el('p', { textContent: 'Cada toque na luz passa para a próxima cor.' }));
+    const linha = (desenho, titulo, texto) => el('div', {}, desenho, el('span', {}, el('b', { textContent: titulo }), el('br'), texto));
+    const fraca = bola('vermelho');
+    fraca.style.cssText = 'background:color-mix(in srgb,var(--vermelho) 38%,#17323d);color:#fff';
+    abrir('Como ler as luzes', el('div', { className: 'fases' },
+      linha(bola('vermelho'), 'Cor forte', `Alguém marcou nos últimos ${FORTE / MINUTO} minutos.`),
+      linha(fraca, 'Cor fraca', `Marcado há mais de ${FORTE / MINUTO} minutos. Pode já ter mudado.`),
+      linha(bola('nada'), 'Cinza', 'Ninguém marcou na última hora.')),
+    el('p', { textContent: 'O anel em volta da luz vai se esvaziando até a marcação sumir. Uma segunda luz pequena no canto avisa que há opiniões diferentes.' }));
   }
 
   function formMinutos() {
@@ -320,6 +438,41 @@
     abrir('Horários', intro, ...barras, el('h3', { textContent: 'Últimas travessias' }), ultimas);
   }
 
+  /* ---------- Modo de teste (tirar antes de juntar ao main) ---------- */
+
+  let ficticios = 0;
+  const gente = (cor, minutos) => minutos.forEach(m => votar('ponte', 'cor', cor, `teste-${Date.now()}-${++ficticios}`, agora() - m * MINUTO));
+  const adiantar = minutos => {
+    fechar();
+    adianto += minutos * MINUTO;
+    desenhar();
+    avisar(`Faz de conta que são ${hora(agora())}`, false);
+  };
+  function folhaTeste() {
+    abrir('Testar', el('p', { textContent: `No app são ${hora(agora())}. As marcações ficam só neste aparelho; as outras pessoas são inventadas.` }),
+      el('div', { className: 'lista' },
+        botao('Passar 35 minutos', '', () => adiantar(35)),
+        botao('Passar 3 horas', '', () => adiantar(180)),
+        botao('3 pessoas marcam a ponte: fluindo', '', () => { fechar(); alterar('3 pessoas marcaram: fluindo', () => gente('verde', [0, 0, 0])); }),
+        botao('Pessoas discordam sobre a ponte', '', () => {
+          fechar();
+          alterar('4 marcaram parado e 3 fluindo', () => {
+            dados.votos = dados.votos.filter(v => v.k !== chave('ponte') || v.tipo !== 'cor');
+            gente('vermelho', [9, 7, 4, 2]);
+            gente('verde', [6, 3, 1]);
+          });
+        }),
+        botao('Recomeçar o teste', '', () => {
+          fechar();
+          adianto = 0;
+          desfeitos = [];
+          dados.votos = [];
+          salvar();
+          desenhar();
+          avisar('Teste recomeçado na hora certa', false);
+        })));
+  }
+
   /* ---------- Instalação ---------- */
 
   let convite = null;
@@ -347,13 +500,14 @@
   $('menu').addEventListener('click', folhaMenu);
   $('desfazer').addEventListener('click', desfazer);
   $('pausa').addEventListener('click', () => { parado = !parado; mostrarPausa(); });
-  $('simulacao').addEventListener('click', () => abrir('Simulação',
-    el('p', { textContent: 'Os veículos são só uma animação. O que você marca fica salvo apenas neste aparelho; ainda não é compartilhado com outras pessoas.' })));
+  $('teste').addEventListener('click', folhaTeste);
   $('fechar').addEventListener('click', fechar);
   $('folha').addEventListener('click', e => { if (e.target === $('folha')) fechar(); });
   $('folha').addEventListener('close', () => clearInterval(relogioFolha));
 
   mostrarPausa();
   desenhar();
+  setInterval(desenhar, 30000); // a idade das marcações muda sozinha
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) desenhar(); });
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
