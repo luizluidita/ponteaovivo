@@ -3,6 +3,9 @@
 
   const CHAVE = 'ponte-ao-vivo:v2';
   const CHAVE_ANTIGA = 'ponte-ao-vivo:v1';
+  // Endereço e chave pública do servidor (Supabase). Vazio: o app fica no modo de teste, só neste aparelho.
+  const SERVIDOR = { url: '', chave: '' };
+  const COMPARTILHA = Boolean(SERVIDOR.url);
   const MINUTO = 60000;
   const FORTE = 20 * MINUTO; // até aqui a cor fica forte
   const VALE = 60 * MINUTO;  // depois disso a marcação deixa de valer
@@ -61,6 +64,9 @@
   let desfeitos = [];
   let adianto = 0; // só no modo de teste: quanto o relógio foi adiantado
   const agora = () => Date.now() + adianto;
+  let aparelho = null;  // código sorteado, só para o servidor saber o que é do mesmo celular
+  let enviados = {};    // o que o servidor já tem deste aparelho: "k|tipo" -> [valor, t]
+  const meus = () => dados.votos.filter(v => v.quem === 'eu');
 
   function carregar() {
     const novo = JSON.parse(localStorage.getItem(CHAVE));
@@ -78,13 +84,19 @@
       dados = { ...dados, ...salvo.dados };
       // Fora votos de mais de um dia e os feitos com o relógio de teste adiantado.
       dados.votos = dados.votos.filter(v => v.t <= Date.now() && Date.now() - v.t < 24 * VALE);
+      aparelho = salvo.aparelho || null;
+      enviados = salvo.enviados || {};
+      if (COMPARTILHA) dados.votos = meus(); // tira as pessoas inventadas do modo de teste
       if (PONTOS[salvo.vista?.modo]) vista.modo = salvo.vista.modo;
       if (salvo.vista?.sentido === 'cde') vista.sentido = 'cde';
     }
   } catch { /* sem armazenamento: o app funciona só nesta visita */ }
+  aparelho ||= crypto.randomUUID();
 
   const salvar = () => {
-    try { localStorage.setItem(CHAVE, JSON.stringify({ dados, vista })); } catch { /* idem */ }
+    // As marcações dos outros vêm sempre do servidor; guardá-las aqui só mostraria dados velhos.
+    const guardar = COMPARTILHA ? { ...dados, votos: meus() } : dados;
+    try { localStorage.setItem(CHAVE, JSON.stringify({ dados: guardar, vista, aparelho, enviados })); } catch { /* idem */ }
   };
   const pontos = () => PONTOS[vista.modo];
   const chave = (id, v = vista) => `${v.sentido}/${v.modo}/${id}`;
@@ -138,14 +150,19 @@
     salvar();
     desenhar();
     avisar(texto, true);
+    agendarEnvio();
   }
   function desfazer() {
     const anterior = desfeitos.pop();
     if (!anterior) return;
+    const outros = dados.votos.filter(v => v.quem !== 'eu');
     dados = JSON.parse(anterior.dados);
+    // Desfazer vale só para o que é meu: o que os outros marcaram nesse meio-tempo continua.
+    if (COMPARTILHA) dados.votos = [...meus(), ...outros];
     vista = anterior.vista;
     salvar();
     desenhar();
+    agendarEnvio();
     avisar(`Desfeito: ${anterior.texto}`, desfeitos.length > 0);
   }
 
@@ -156,6 +173,67 @@
     $('aviso').hidden = false;
     clearTimeout(relogioAviso);
     relogioAviso = setTimeout(() => { $('aviso').hidden = true; }, 7000);
+  }
+
+  /* ---------- Servidor ---------- */
+
+  const ESPERA_ENVIO = 5000; // tempo para desfazer antes de os outros verem
+  let ligado = null;         // null: ainda não tentou; true ou false: última tentativa
+  let enviando = false;
+  let relogioEnvio = null;
+  const relogioPendente = () => relogioEnvio !== null;
+
+  async function chamar(funcao, corpo) {
+    const r = await fetch(`${SERVIDOR.url}/rest/v1/rpc/${funcao}`, {
+      method: 'POST',
+      headers: { apikey: SERVIDOR.chave, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_aparelho: aparelho, ...corpo }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!r.ok) throw Object.assign(new Error(`${funcao}: ${r.status}`), { status: r.status });
+    return r.status === 204 ? null : r.json();
+  }
+
+  function agendarEnvio() {
+    if (!COMPARTILHA) return;
+    clearTimeout(relogioEnvio);
+    relogioEnvio = setTimeout(() => { relogioEnvio = null; sincronizar(); }, ESPERA_ENVIO);
+  }
+
+  // Compara o que é meu com o que o servidor já tem e manda só a diferença. Sem internet, fica para a próxima vez.
+  async function enviar() {
+    const locais = Object.fromEntries(meus().map(v => [`${v.k}|${v.tipo}`, [v.valor || null, v.t]]));
+    for (const id of new Set([...Object.keys(enviados), ...Object.keys(locais)])) {
+      const [k, tipo] = id.split('|');
+      const novo = locais[id];
+      if (novo && String(novo) === String(enviados[id])) continue;
+      if (novo) {
+        await chamar('votar', { p_k: k, p_tipo: tipo, p_valor: tipo === 'policia' && novo[0] ? 'sim' : novo[0], p_ha: Math.max(0, Math.round((Date.now() - novo[1]) / 1000)) })
+          .catch(e => { if (e.status !== 400) throw e; }); // recusada de vez: não trava as próximas
+        enviados[id] = novo;
+      } else {
+        await chamar('apagar', { p_k: k, p_tipo: tipo });
+        delete enviados[id];
+      }
+      salvar();
+    }
+  }
+
+  async function sincronizar() {
+    if (!COMPARTILHA) return;
+    if (enviando) { agendarEnvio(); return; }
+    enviando = true;
+    try {
+      await enviar();
+      const lista = await chamar('ler', {});
+      const chegou = Date.now();
+      dados.votos = [...meus(), ...lista.map(v => ({ k: v.k, tipo: v.tipo, valor: v.valor, quem: 'outro', t: chegou - v.ha * 1000 }))];
+      ligado = true;
+    } catch {
+      ligado = false;
+    }
+    enviando = false;
+    desenhar();
   }
 
   /* ---------- Tela ---------- */
@@ -204,6 +282,7 @@
         (s.outra ? `, opiniões divididas com ${SIGNIFICADO[s.outra].toLowerCase()}` : '') + (fila ? `, fila de ${fila.valor}` : '') +
         (policia ? ', polícia no local' : '') + '. Tocar para ver e marcar');
     });
+    if (COMPARTILHA) $('teste').textContent = ligado ? 'Ao vivo' : ligado === null ? 'Conectando…' : 'Sem conexão';
     desenharVeiculos();
   }
 
@@ -544,6 +623,12 @@
         })));
   }
 
+  function folhaConexao() {
+    abrir(ligado ? 'Ao vivo' : 'Sem conexão', el('p', { textContent: ligado
+      ? 'O que você marca aparece para todos em alguns segundos. O app não pede nome nem login: só guarda a marcação, a hora e um código sorteado para o seu aparelho.'
+      : 'Você está vendo as últimas marcações recebidas. O que você marcar agora será enviado quando a internet voltar, com o app aberto.' }));
+  }
+
   /* ---------- Instalação ---------- */
 
   let convite = null;
@@ -571,14 +656,18 @@
   $('menu').addEventListener('click', folhaMenu);
   $('desfazer').addEventListener('click', desfazer);
   $('pausa').addEventListener('click', () => { parado = !parado; mostrarPausa(); });
-  $('teste').addEventListener('click', folhaTeste);
+  $('teste').addEventListener('click', COMPARTILHA ? folhaConexao : folhaTeste);
   $('fechar').addEventListener('click', fechar);
   $('folha').addEventListener('click', e => { if (e.target === $('folha')) fechar(); });
   $('folha').addEventListener('close', () => clearInterval(relogioFolha));
 
   mostrarPausa();
   desenhar();
-  setInterval(desenhar, 30000); // a idade das marcações muda sozinha
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) desenhar(); });
+  // A idade das marcações muda sozinha; com o app escondido, não gasta internet.
+  const atualizar = () => { if (!document.hidden) { desenhar(); if (!relogioPendente()) sincronizar(); } };
+  setInterval(atualizar, 30000);
+  document.addEventListener('visibilitychange', atualizar);
+  addEventListener('online', atualizar);
+  sincronizar();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
