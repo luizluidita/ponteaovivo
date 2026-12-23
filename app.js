@@ -11,6 +11,11 @@
   const MODOS = { carro: 'Carro', moto: 'Moto', pe: 'A pé' };
   const FILAS = [['30 min', '30m'], ['1 hora', '1h'], ['2 horas', '2h'], ['3 horas ou mais', '3h+']];
   const MAX_DESFAZER = 30;
+  const LIMITE_CRONOMETRO = 6 * 3600000; // acima disso, a pessoa esqueceu de finalizar
+  const CAMERAS = [
+    ['https://foz.portaldacidade.com/cameras-ao-vivo', 'Portal da Cidade (Foz)'],
+    ['https://montecarlogroup.com.py/camaras/pt/', 'Montecarlo Group (CDE)'],
+  ];
 
   // A posição de cada ponto no mapa está no CSS (data-ponto).
   const COMUNS = [{ id: 'ponte', nome: 'Ponte' }, { id: 'acesso', nome: 'Acesso' }];
@@ -82,7 +87,7 @@
     try { localStorage.setItem(CHAVE, JSON.stringify({ dados, vista })); } catch { /* idem */ }
   };
   const pontos = () => PONTOS[vista.modo];
-  const chave = id => `${vista.sentido}/${vista.modo}/${id}`;
+  const chave = (id, v = vista) => `${v.sentido}/${v.modo}/${id}`;
 
   const idade = t => {
     const min = Math.floor((agora() - t) / MINUTO);
@@ -97,15 +102,15 @@
     dados.votos = dados.votos.filter(v => !(v.k === k && v.tipo === tipo && v.quem === quem));
     dados.votos.push({ k, tipo, valor, quem, t });
   }
-  const doTipo = (id, tipo) => dados.votos.filter(v => v.k === chave(id) && v.tipo === tipo && v.t <= agora()).sort((a, b) => b.t - a.t);
-  const ultimoValido = (id, tipo) => {
-    const v = doTipo(id, tipo)[0];
+  const doTipo = (id, tipo, onde) => dados.votos.filter(v => v.k === chave(id, onde) && v.tipo === tipo && v.t <= agora()).sort((a, b) => b.t - a.t);
+  const ultimoValido = (id, tipo, onde) => {
+    const v = doTipo(id, tipo, onde)[0];
     return v && agora() - v.t < VALE && v.valor ? v : null;
   };
 
   // Maioria dos últimos 20 min (no empate, a mais recente); sem ninguém nesse prazo, a última da hora.
-  function situacao(id) {
-    const todos = doTipo(id, 'cor');
+  function situacao(id, onde) {
+    const todos = doTipo(id, 'cor', onde);
     const ultimo = todos[0] || null;
     const vivos = todos.filter(v => agora() - v.t < VALE);
     if (!vivos.length) return { fase: 'nada', cor: 'nada', ultimo, contagem: [] };
@@ -332,7 +337,8 @@
   }
 
   function folhaPolicia() {
-    abrir('Polícia', el('p', { textContent: 'Toque no local para marcar. Toque de novo para tirar.' }),
+    abrir('Polícia', el('p', { textContent: 'Marque só a fiscalização na ponte ou na aduana que deixa a fila mais lenta. Não use para avisar de blitz.' }),
+      el('p', { textContent: 'Toque no local para marcar. Toque de novo para tirar.' }),
       escolha(pontos().map(p => [p, p.nome + (ultimoValido(p.id, 'policia') ? ' ✓' : '')]), null, p => {
         const policia = !ultimoValido(p.id, 'policia');
         fechar();
@@ -344,6 +350,9 @@
     const lista = el('div', { className: 'lista' },
       botao(dados.emCurso ? 'Travessia em andamento' : 'Registrar travessia', '', folhaTravessia),
       botao('Horários', '', folhaHorarios),
+      botao('Resumo da ponte', '', folhaResumo),
+      botao('Câmeras ao vivo', '', folhaCameras),
+      botao('Enviar no WhatsApp', '', enviarWhatsApp),
       botao('Desfazer última marcação', '', () => { fechar(); desfazer(); }),
       botao('Como ler as luzes', '', folhaCores),
       botao('Limpar minhas marcações desta tela', '', () => {
@@ -351,8 +360,58 @@
         const daqui = pontos().map(p => chave(p.id));
         alterar('Suas marcações desta tela foram limpas', () => { dados.votos = dados.votos.filter(v => v.quem !== 'eu' || !daqui.includes(v.k)); });
       }));
-    lista.children[2].disabled = !desfeitos.length;
+    [...lista.children].find(b => b.textContent.startsWith('Desfazer')).disabled = !desfeitos.length;
     abrir('Mais opções', lista);
+  }
+
+  // Pontos com relato válido num sentido e modo, com a fila de cada um.
+  const comRelato = onde => PONTOS[onde.modo]
+    .map(p => ({ p, ...situacao(p.id, onde), fila: ultimoValido(p.id, 'fila', onde)?.valor }))
+    .filter(s => s.fase !== 'nada');
+
+  // Resumo de um caminho: vale o ponto mais travado.
+  function piorPonto(onde) {
+    const lista = comRelato(onde);
+    if (!lista.length) return { cor: 'nada' };
+    const pior = lista.reduce((a, b) => (CORES.indexOf(b.cor) > CORES.indexOf(a.cor) ? b : a));
+    return { ...pior, fila: FILAS.map(f => f[1]).filter(f => lista.some(s => s.fila === f)).at(-1) };
+  }
+
+  function folhaResumo() {
+    const blocos = ['cde', 'foz'].flatMap(sentido => [
+      el('h3', { textContent: nomeSentido(sentido) }),
+      el('div', { className: 'lista' }, ...Object.keys(MODOS).map(modo => {
+        const s = piorPonto({ sentido, modo });
+        const b = el('button', { className: 'resumo' }, bola(s.cor), el('b', { textContent: MODOS[modo] }),
+          el('span', { textContent: SIGNIFICADO[s.cor] + (s.fila ? `, fila de ${s.fila}` : '') }),
+          el('small', { textContent: s.t ? idade(s.t) : '' }));
+        b.addEventListener('click', () => { vista = { sentido, modo }; salvar(); desenhar(); fechar(); });
+        return b;
+      })),
+    ]);
+    abrir('Resumo da ponte', el('p', { textContent: 'Mostra o ponto mais travado de cada caminho. Toque para abrir no mapa.' }), ...blocos);
+  }
+
+  function folhaCameras() {
+    abrir('Câmeras ao vivo',
+      el('p', { textContent: 'As imagens são de outros sites e podem sair do ar.' }),
+      el('div', { className: 'lista' }, ...CAMERAS.map(([href, nome]) => el('a', { href, target: '_blank', rel: 'noopener', textContent: nome }))));
+  }
+
+  // A polícia fica de fora do texto de propósito: a mensagem fala só do trânsito.
+  function textoWhatsApp() {
+    const linhas = comRelato(vista).map(s => `• ${s.p.nome}: ${SIGNIFICADO[s.cor].toLowerCase()}${s.fila ? `, fila de ${s.fila}` : ''} (às ${hora(s.t)})`);
+    return linhas.length && [`*Ponte da Amizade*, ${nomeSentido(vista.sentido)}, ${MODOS[vista.modo].toLowerCase()}`, ...linhas].join('\n');
+  }
+
+  function enviarWhatsApp() {
+    const texto = textoWhatsApp();
+    if (!texto) {
+      abrir('Enviar no WhatsApp', el('p', { textContent: 'Ninguém marcou esta tela na última hora. Marque como está a ponte e tente de novo.' }));
+      return;
+    }
+    abrir('Enviar no WhatsApp', el('p', { className: 'mensagem', textContent: texto }),
+      el('a', { className: 'cheia principal', href: 'https://wa.me/?text=' + encodeURIComponent(texto), target: '_blank', rel: 'noopener', textContent: 'Escolher a conversa' }));
   }
 
   function folhaCores() {
@@ -366,15 +425,19 @@
     el('p', { textContent: 'O anel em volta da luz vai se esvaziando até a marcação sumir. Uma segunda luz pequena no canto avisa que há opiniões diferentes.' }));
   }
 
-  function formMinutos() {
+  // Com uma travessia esquecida, a entrada na fila já é conhecida; sem ela, conta de agora para trás.
+  function formMinutos(aberta) {
     const campo = el('input', { type: 'number', min: 1, max: 1440, step: 1, required: true, inputMode: 'numeric', id: 'minutos' });
     const form = el('form', { className: 'minutos' }, el('label', { htmlFor: 'minutos' }, 'Quantos minutos levou?', campo), el('button', { textContent: 'Salvar' }));
     form.addEventListener('submit', e => {
       e.preventDefault();
-      const fim = Date.now();
-      const inicio = fim - campo.valueAsNumber * 60000;
+      const tempo = campo.valueAsNumber * 60000;
+      const inicio = aberta ? aberta.inicio : Date.now() - tempo;
       fechar();
-      alterar(`Travessia registrada: ${duracao(fim - inicio)}`, () => dados.travessias.push({ inicio, fim, ...vista }));
+      alterar(`Travessia registrada: ${duracao(tempo)}`, () => {
+        dados.travessias.push({ ...(aberta || vista), inicio, fim: inicio + tempo });
+        if (aberta) dados.emCurso = null;
+      });
     });
     return form;
   }
@@ -390,6 +453,16 @@
         }), el('h3', { textContent: 'Já passou?' }), formMinutos());
       return;
     }
+    const cancelar = botao('Cancelar travessia', 'cheia', () => {
+      fechar();
+      alterar('Travessia cancelada', () => { dados.emCurso = null; });
+    });
+    if (Date.now() - t.inicio > LIMITE_CRONOMETRO) {
+      abrir('Esqueceu de finalizar?',
+        el('p', { textContent: `${nomeSentido(t.sentido)}, ${MODOS[t.modo].toLowerCase()}, iniciada em ${dia(t.inicio)}, ${hora(t.inicio)}. Para não estragar a média, diga quanto levou ou cancele.` }),
+        formMinutos(t), cancelar);
+      return;
+    }
     const tempo = el('div', { className: 'tempo' });
     const contar = () => {
       const s = Math.max(0, Math.floor((Date.now() - t.inicio) / 1000));
@@ -400,16 +473,14 @@
       el('p', { textContent: `${nomeSentido(t.sentido)}, ${MODOS[t.modo].toLowerCase()}, desde ${hora(t.inicio)}.` }), tempo,
       botao('Atravessei', 'cheia principal', () => {
         const fim = Date.now();
+        if (fim - t.inicio > LIMITE_CRONOMETRO) { folhaTravessia(); return; }
         fechar();
         alterar(`Travessia registrada: ${duracao(fim - t.inicio)}`, () => {
           dados.travessias.push({ ...t, fim });
           dados.emCurso = null;
         });
       }),
-      botao('Cancelar travessia', 'cheia', () => {
-        fechar();
-        alterar('Travessia cancelada', () => { dados.emCurso = null; });
-      }));
+      cancelar);
     relogioFolha = setInterval(contar, 1000);
   }
 
