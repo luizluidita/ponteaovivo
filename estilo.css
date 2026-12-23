@@ -57,7 +57,9 @@ h1 { font-size: 17px; margin: 0; flex: 1; white-space: nowrap; }
 .selo { position: absolute; top: -9px; height: 24px; min-width: 24px; padding: 0 5px; border-radius: 12px; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: #fff; color: var(--escuro); border: 2px solid var(--escuro); }
 .selo.f { left: 36px; } .selo.p { right: 38px; background: #a9bdff; }
 .selo svg { width: 16px; height: 16px; }
-#pausa { position: absolute; right: 6px; bottom: 6px; width: 46px; border-radius: 50%; padding: 0; background: #0b2833; }
+#pausa, #som { position: absolute; right: 6px; bottom: 6px; width: 46px; border-radius: 50%; padding: 0; background: #0b2833; }
+#som { bottom: 58px; }
+#som[aria-pressed=false] { color: var(--suave); }
 #aviso { position: absolute; left: 6px; right: 58px; bottom: 6px; display: flex; align-items: center; gap: 6px; background: #f2fbfa; color: var(--escuro); border-radius: 14px; padding: 2px 4px 2px 12px; font-size: 13.5px; line-height: 1.25; box-shadow: 0 6px 20px #0008; }
 #aviso span { flex: 1; }
 #aviso button { background: none; border: 0; color: #00614a; padding: 0 8px; min-height: 44px; text-decoration: underline; }

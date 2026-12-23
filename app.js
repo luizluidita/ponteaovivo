@@ -153,6 +153,8 @@
     salvar();
     desenhar();
     avisar(texto, true);
+    tocar('marcar');
+    verificarAlertas(false);
     agendarEnvio();
   }
   function desfazer() {
@@ -166,6 +168,8 @@
     salvar();
     desenhar();
     agendarEnvio();
+    tocar('desfazer');
+    verificarAlertas(false);
     avisar(`Desfeito: ${anterior.texto}`, desfeitos.length > 0);
   }
 
@@ -176,6 +180,114 @@
     $('aviso').hidden = false;
     clearTimeout(relogioAviso);
     relogioAviso = setTimeout(() => { $('aviso').hidden = true; }, 7000);
+  }
+
+  /* ---------- Sons ---------- */
+
+  // Sons criados aqui mesmo, sem arquivos: cada nota é [início em s, duração em s, frequência em Hz].
+  const SONS = {
+    parou: { nome: 'Trânsito parou', notas: [[0, .15, 988], [.19, .15, 740], [.38, .15, 988], [.57, .3, 740]] },
+    policia: { nome: 'Polícia', notas: [[0, .11, 1175], [.13, .11, 1568], [.38, .11, 1175], [.51, .18, 1568]] },
+    fila: { nome: 'Fila', notas: [[0, .1, 698], [.17, .1, 698], [.34, .22, 698]] },
+    lento: { nome: 'Trânsito lento', notas: [[0, .16, 784], [.2, .28, 622]] },
+    liberou: { nome: 'Trânsito liberou', notas: [[0, .11, 659], [.12, .11, 831], [.24, .34, 988]] },
+    marcar: { nome: 'Sua marcação', notas: [[0, .07, 1319]], volume: .5 },
+    desfazer: { nome: 'Desfazer', notas: [[0, .07, 880], [.08, .1, 587]], volume: .5 },
+  };
+  const CHAVE_SOM = 'ponte-ao-vivo:som';
+  const DESCANSO_ALERTA = MINUTO; // o mesmo alerta, na mesma luz, só toca de novo depois disso
+  let comSom = true;
+  let audio = null;
+  try { comSom = localStorage.getItem(CHAVE_SOM) !== 'nao'; } catch { /* começa com som */ }
+
+  // O navegador só libera som depois de um toque na tela.
+  function liberarAudio() {
+    const Contexto = window.AudioContext || window.webkitAudioContext;
+    if (!comSom || !Contexto) return;
+    audio ||= new Contexto();
+    if (audio.state !== 'running') audio.resume().catch(() => {});
+  }
+  ['pointerup', 'click', 'keydown'].forEach(e => addEventListener(e, liberarAudio, true));
+
+  function tocar(som) {
+    if (!comSom || !audio || document.hidden) return;
+    const { notas, volume = 1 } = SONS[som];
+    const agoraAudio = audio.currentTime + .03;
+    notas.forEach(([inicio, dura, freq]) => {
+      const t = agoraAudio + inicio;
+      [[1, 'triangle', .5], [2, 'sine', .14]].forEach(([vezes, tipo, forca]) => {
+        const nota = audio.createOscillator();
+        const ganho = audio.createGain();
+        nota.type = tipo;
+        nota.frequency.value = freq * vezes;
+        ganho.gain.setValueAtTime(0, t);
+        ganho.gain.linearRampToValueAtTime(forca * volume, t + .012);
+        ganho.gain.setValueAtTime(forca * volume, t + dura * .6);
+        ganho.gain.linearRampToValueAtTime(0, t + dura);
+        nota.connect(ganho).connect(audio.destination);
+        nota.start(t);
+        nota.stop(t + dura + .02);
+      });
+    });
+  }
+
+  // Compara a tela com a última conferida. Só há alerta quando a mudança veio de outra pessoa.
+  let visto = null;
+  const ultimoAlerta = {};
+  function verificarAlertas(deOutros) {
+    const tela = `${vista.sentido}/${vista.modo}`;
+    const luzes = Object.fromEntries(pontos().map(p => [p.id, {
+      cor: situacao(p.id).cor, fila: filaVisivel(p.id)?.valor, policia: Boolean(ultimoValido(p.id, 'policia')),
+    }]));
+    const antes = visto?.tela === tela ? visto.luzes : null;
+    visto = { tela, luzes };
+    if (!deOutros || !antes) return;
+
+    const ordemFila = v => FILAS.findIndex(f => f[1] === v);
+    const novos = pontos().flatMap(p => {
+      const a = antes[p.id];
+      const d = luzes[p.id];
+      const lista = [];
+      if (d.cor !== a.cor) {
+        if (d.cor === 'vermelho') lista.push(['parou', `${p.nome}: trânsito parado`]);
+        if (d.cor === 'amarelo') lista.push(['lento', `${p.nome}: trânsito lento`]);
+        if (d.cor === 'verde' && a.cor !== 'nada') lista.push(['liberou', `${p.nome}: trânsito liberado`]);
+      }
+      if (d.policia && !a.policia) lista.push(['policia', `${p.nome}: polícia no local`]);
+      if (ordemFila(d.fila) > ordemFila(a.fila)) lista.push(['fila', `${p.nome}: fila de ${d.fila}`, d.fila]);
+      return lista.map(([som, texto, valor = '']) => ({ som, texto, id: `${chave(p.id)}|${som}|${valor}` }));
+    }).filter(n => Date.now() - (ultimoAlerta[n.id] || 0) > DESCANSO_ALERTA);
+    if (!novos.length) return;
+
+    novos.forEach(n => { ultimoAlerta[n.id] = Date.now(); });
+    // Várias mudanças juntas: um som só, o mais importante (a ordem é a de SONS).
+    const ordem = Object.keys(SONS);
+    novos.sort((a, b) => ordem.indexOf(a.som) - ordem.indexOf(b.som));
+    tocar(novos[0].som);
+    // Não tira da tela o "Desfazer" de quem acabou de marcar.
+    if ($('aviso').hidden || $('desfazer').hidden) avisar(novos.slice(0, 2).map(n => n.texto).join('. '), false);
+  }
+
+  function mostrarSom() {
+    $('som').replaceChildren(icone(comSom ? 'i-som' : 'i-mudo'));
+    $('som').setAttribute('aria-pressed', comSom);
+    $('som').setAttribute('aria-label', comSom ? 'Sons ligados. Tocar para silenciar' : 'Sons desligados. Tocar para ligar');
+  }
+  function trocarSom() {
+    comSom = !comSom;
+    try { localStorage.setItem(CHAVE_SOM, comSom ? 'sim' : 'nao'); } catch { /* vale só nesta visita */ }
+    mostrarSom();
+    if (comSom) { liberarAudio(); tocar('marcar'); } else if (audio) { audio.close(); audio = null; }
+    avisar(comSom ? 'Sons ligados' : 'Sons desligados', false);
+  }
+
+  function folhaSons() {
+    abrir('Sons de alerta',
+      el('p', { textContent: 'Tocam quando outra pessoa muda algo na tela que você está vendo, com o app aberto e a tela acesa. Toque para ouvir cada um.' }),
+      el('div', { className: 'lista' }, ...Object.entries(SONS).map(([id, s]) => botao(s.nome, '', () => {
+        if (!comSom) trocarSom();
+        tocar(id);
+      }))));
   }
 
   /* ---------- Servidor ---------- */
@@ -236,6 +348,7 @@
       const lista = await chamar('ler', {});
       const chegou = Date.now();
       dados.votos = [...meus(), ...lista.map(v => ({ k: v.k, tipo: v.tipo, valor: v.valor, quem: 'outro', t: chegou - v.ha * 1000 }))];
+      verificarAlertas(ligado !== null); // na primeira busca, só conhece a situação
       ligado = true;
     } catch {
       ligado = false;
@@ -491,6 +604,7 @@
       botao('Horários', '', folhaHorarios),
       botao('Resumo da ponte', '', folhaResumo),
       botao('Câmeras ao vivo', '', folhaCameras),
+      botao('Sons de alerta', '', folhaSons),
       botao('Enviar no WhatsApp', '', enviarWhatsApp),
       botao('Desfazer última marcação', '', () => { fechar(); desfazer(); }),
       botao('Como ler as luzes', '', folhaCores),
@@ -715,6 +829,7 @@
   $('policia').addEventListener('click', folhaPolicia);
   $('menu').addEventListener('click', folhaMenu);
   $('desfazer').addEventListener('click', desfazer);
+  $('som').addEventListener('click', trocarSom);
   $('pausa').addEventListener('click', () => { parado = !parado; mostrarPausa(); });
   $('teste').addEventListener('click', COMPARTILHA ? folhaConexao : folhaTeste);
   $('fechar').addEventListener('click', fechar);
@@ -722,6 +837,7 @@
   $('folha').addEventListener('close', () => clearInterval(relogioFolha));
 
   mostrarPausa();
+  mostrarSom();
   desenhar();
   new ResizeObserver(desenharVeiculos).observe(document.querySelector('.mapa'));
   // Busca a cada 10 s nos 2 minutos depois de abrir ou tocar, e a cada 30 s depois, para poupar internet e servidor.
