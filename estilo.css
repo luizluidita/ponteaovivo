@@ -220,3 +220,11 @@ footer { gap: 8px; }
 .historico b, .historico small { display: block; font-size: 14.5px; line-height: 1.3; } .historico small, .historico time { font-size: 13px; color: #48656a; }
 .historico .novo b::after { content: ""; display: inline-block; width: 9px; height: 9px; margin-left: 7px; border-radius: 50%; background: #e3202f; }
 @media (orientation: landscape) and (max-height: 520px) { #sino { width: 44px; } }
+
+/* ---------- Lembrete perto da ponte ---------- */
+.cheia.ligado { background: #d9efe9; }
+dialog .miudo { font-size: 13px; margin: 6px 0 0; }
+.caminho { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 52px); gap: 6px; }
+.caminho button { min-height: 44px; padding: 0 4px; border-radius: 12px; }
+.caminho button[aria-pressed=true] { background: #00685f; color: #fff; }
+.cheia { white-space: normal; }

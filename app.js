@@ -218,12 +218,18 @@
   }
 
   let relogioAviso;
-  function avisar(texto, comDesfazer) {
+  // acao: [nome do botão, o que fazer], no lugar do "Desfazer".
+  function avisar(texto, comDesfazer, acao = null) {
     $('aviso-texto').textContent = texto;
+    $('aviso-acao').hidden = !acao;
+    if (acao) {
+      $('aviso-acao').textContent = acao[0];
+      $('aviso-acao').onclick = () => { $('aviso').hidden = true; acao[1](); };
+    }
     $('desfazer').hidden = !comDesfazer;
     $('aviso').hidden = false;
     clearTimeout(relogioAviso);
-    relogioAviso = setTimeout(() => { $('aviso').hidden = true; }, 7000);
+    relogioAviso = setTimeout(() => { $('aviso').hidden = true; }, acao ? 20000 : 7000);
   }
 
   /* ---------- Sons ---------- */
@@ -238,6 +244,7 @@
     liberou: { nome: 'Trânsito liberou', notas: [[0, .09, 1319], [.13, .16, 1976]], exemplo: 'Trânsito liberado na ponte.' },
     resposta: { nome: 'Responderam seu pedido', notas: [[0, .09, 1319], [.12, .09, 1568], [.24, .16, 1976]], exemplo: 'Responderam seu pedido. Trânsito lento na ponte.' },
     pedido: { nome: 'Pedido de atualização', notas: [[0, .12, 988], [.16, .18, 1319]], volume: .7, exemplo: 'Estão pedindo atualização. De Ciudad del Este para Foz, carro.' },
+    perto: { nome: 'Perto da ponte', notas: [[0, .1, 1175], [.14, .1, 1175], [.28, .18, 1568]], volume: .7, exemplo: 'Você está perto da ponte. Se puder, conte como está o trânsito.' },
     marcar: { nome: 'Sua marcação', notas: [[0, .05, 1568]], volume: .4 },
     desfazer: { nome: 'Desfazer', notas: [[0, .05, 1319], [.08, .07, 988]], volume: .4 },
   };
@@ -596,16 +603,22 @@
         el('div', { className: 'dupla' }, botao('Mandar um teste', '', mandarTeste), botao('Desligar', '', () => trocarAvisos('nao'))));
     } else if (PODE_AVISAR) partes.push(botao('Ligar notificações', 'cheia principal', () => trocarAvisos('pedidos')));
 
+    if (navigator.geolocation && COMPARTILHA) {
+      const b = botao(lembrarPerto ? 'Lembrete perto da ponte: ligado' : 'Ligar lembrete perto da ponte', lembrarPerto ? 'cheia ligado' : 'cheia', trocarPerto);
+      b.prepend(icone('i-pino'));
+      b.setAttribute('aria-pressed', lembrarPerto);
+      partes.push(b, el('p', { className: 'miudo', textContent: 'Funciona com o app aberto. Sua localização não sai do celular.' }));
+    }
     partes.push(el('h3', { textContent: 'Últimos avisos' }));
     if (!itens.length) partes.push(el('p', { textContent: 'Nenhum aviso ainda. Aqui ficam os pedidos de atualização, as respostas e as mudanças no trânsito.' }));
     else {
       partes.push(el('ul', { className: 'historico' }, ...itens.map(a => {
-        const desenho = icone({ pedido: 'i-mao', meu: 'i-mao', resposta: 'i-gente', transito: 'i-carro' }[a.tipo] || 'i-sino');
+        const desenho = icone({ pedido: 'i-mao', meu: 'i-mao', resposta: 'i-gente', transito: 'i-carro', perto: 'i-pino' }[a.tipo] || 'i-sino');
         const quandoFoi = dia(a.t) === dia(Date.now()) ? hora(a.t) : `${dia(a.t)}, ${hora(a.t)}`;
         const texto = el('span', {}, el('b', { textContent: a.titulo }), el('small', { textContent: a.corpo || '' }));
         const linha = a.tela ? el('button', {}, desenho, texto, el('time', { textContent: quandoFoi }))
           : el('div', {}, desenho, texto, el('time', { textContent: quandoFoi }));
-        if (a.tela) linha.addEventListener('click', () => receberAviso(a.tipo === 'pedido' && Date.now() - a.t < VALE_PEDIDO ? 'pedido' : 'resposta', a.tela));
+        if (a.tela) linha.addEventListener('click', () => (a.tipo === 'perto' ? responderPerto(a.tela) : receberAviso(a.tipo === 'pedido' && Date.now() - a.t < VALE_PEDIDO ? 'pedido' : 'resposta', a.tela)));
         return el('li', { className: a.lido ? '' : 'novo' }, linha);
       })), botao('Limpar lista', 'cheia', async () => { await listaAvisos.limpar(); atualizarSino(); folhaAvisos(); }));
     }
@@ -641,12 +654,95 @@
     desenhar();
     sincronizar();
   }
+  // Lembrete de quem estava perto: abre direto as opções, sem esperar o servidor.
+  function responderPerto(tela) {
+    const [sentido, modo] = tela.split('/');
+    if (!CIDADES[sentido] || !PONTOS[modo]) return;
+    vista = { sentido, modo };
+    salvar();
+    desenhar();
+    folhaResponder(Date.now(), 0);
+  }
   function atenderAviso() {
     const tipo = avisoTocado;
     avisoTocado = null;
     if (tipo !== 'pedido') return;
     if (pedidos().some(v => v.quem !== 'eu')) folhaResponder(pedidos()[0].t);
     else avisar('Esse pedido já foi respondido ou venceu.', false);
+  }
+
+  /* ---------- Lembrete perto da ponte ---------- */
+
+  // A conta é feita aqui no celular; a posição não é guardada nem enviada. Navegador não lê a localização com o app fechado.
+  const PONTE = { lat: -25.5094, lon: -54.6008 };
+  const PERTO = 1500;               // metros até o meio da ponte: pega os acessos dos dois lados
+  const LONGE = 2200;               // só conta uma nova chegada depois de passar daqui
+  const SUMIU = 60 * MINUTO;        // ou depois deste tempo sem ser visto perto
+  const DESCANSO_PERTO = 30 * MINUTO;
+  const CHAVE_PERTO = 'ponte-ao-vivo:perto';
+  let lembrarPerto = false;
+  let chegada = { dentro: 0, lembrou: 0 }; // última vez visto perto e último lembrete
+  try {
+    const p = JSON.parse(localStorage.getItem(CHAVE_PERTO));
+    if (p) { lembrarPerto = Boolean(p.ligado); chegada = { ...chegada, ...p.chegada }; }
+  } catch { /* começa desligado */ }
+  const guardarPerto = () => { try { localStorage.setItem(CHAVE_PERTO, JSON.stringify({ ligado: lembrarPerto, chegada })); } catch { /* vale só nesta visita */ } };
+
+  function ondeEstou({ coords }) {
+    const rad = Math.PI / 180;
+    const leste = (coords.longitude - PONTE.lon) * rad * Math.cos(PONTE.lat * rad) * 6371000;
+    const norte = (coords.latitude - PONTE.lat) * rad * 6371000;
+    return { metros: Math.hypot(leste, norte), leste, erro: coords.accuracy };
+  }
+  const localizar = precisa => new Promise((z, erro) => { navigator.geolocation.getCurrentPosition(z, erro, { enableHighAccuracy: precisa, timeout: 20000, maximumAge: 30000 }); });
+
+  let localizando = false;
+  async function conferirPerto() {
+    if (!lembrarPerto || localizando || document.hidden) return;
+    localizando = true;
+    try {
+      let aqui = ondeEstou(await localizar(false));
+      if (aqui.erro > 500 && aqui.metros - aqui.erro < PERTO) aqui = ondeEstou(await localizar(true)); // posição vaga: usa o GPS
+      if (aqui.erro > 1000 || !lembrarPerto) return;
+      const t = Date.now();
+      if (aqui.metros > PERTO) {
+        if (aqui.metros > LONGE && chegada.dentro) { chegada.dentro = 0; guardarPerto(); }
+        return;
+      }
+      const chegou = t - chegada.dentro > SUMIU;
+      chegada.dentro = t;
+      const marcouAgora = meus().some(v => v.tipo === 'cor' && t - v.t < FORTE);
+      if (chegou && !marcouAgora && t - chegada.lembrou > DESCANSO_PERTO) { chegada.lembrou = t; lembrar(aqui); }
+      guardarPerto();
+    } catch { /* sem sinal agora: tenta na próxima */ } finally { localizando = false; }
+  }
+  function lembrar(aqui) {
+    // Quem chega pelo lado do Paraguai vai para Foz, e o contrário. No meio da ponte não dá para saber: fica a tela atual.
+    const sentido = Math.abs(aqui.leste) < 300 ? vista.sentido : aqui.leste < 0 ? 'foz' : 'cde';
+    const tela = `${sentido}/${vista.modo}`;
+    registrar({ tipo: 'perto', titulo: 'Você está perto da ponte', corpo: 'Toque para contar como está o trânsito.', tela });
+    avisar('Você está perto da ponte. Como está o trânsito?', false, ['Marcar', () => responderPerto(tela)]);
+    tocar('perto', SONS.perto.exemplo);
+  }
+  async function trocarPerto() {
+    if (lembrarPerto) {
+      lembrarPerto = false;
+      guardarPerto();
+      folhaAvisos('Lembrete desligado.');
+      return;
+    }
+    folhaAvisos('Um momento, conferindo a localização…');
+    try {
+      const { metros } = ondeEstou(await localizar(false));
+      lembrarPerto = true;
+      chegada = { dentro: 0, lembrou: 0 };
+      guardarPerto();
+      await folhaAvisos(`Lembrete ligado. Você está a ${metros < 1000 ? `${Math.round(metros / 100) * 100} m` : `${(metros / 1000).toFixed(1).replace('.', ',')} km`} da ponte.`);
+      if (metros < PERTO) { fechar(); conferirPerto(); }
+    } catch (e) {
+      folhaAvisos(e.code === 1 ? 'A localização está bloqueada para este app. Para liberar: segure o ícone do app (ou do Chrome), toque em Informações do app, Permissões, Localização, e permita. Depois volte aqui.'
+        : 'Não consegui achar sua localização. Confira se ela está ligada no celular e tente de novo.');
+    }
   }
 
   /* ---------- Tela ---------- */
@@ -946,6 +1042,7 @@
   }
 
   // Resposta com um toque. Aqui tocar sempre marca de novo: "continua lento" também é resposta.
+  // quantos = 0: ninguém pediu, é o lembrete de quem está perto; aí a pessoa pode trocar o sentido e o modo.
   function folhaResponder(desde, quantos = pedidos().length) {
     const refazer = acao => () => {
       const lugar = [...$('folha-corpo').querySelectorAll('button')].indexOf(document.activeElement);
@@ -965,9 +1062,24 @@
       }));
     });
     const fim = el('div', { className: 'fim' }, mudouNoCartao ? botao('Pronto', 'principal', fechar)
-      : botao('Também quero saber', 'apagar', () => { fechar(); pedir(); }));
-    abrir(tituloPedido(quantos),
-      el('p', { className: 'relato', textContent: `${nomeTela(vista)}. Está vendo a ponte? Toque em como está agora.` }), ...linhas, fim);
+      : quantos ? botao('Também quero saber', 'apagar', () => { fechar(); pedir(); }) : botao('Agora não', 'apagar', fechar));
+    if (quantos) {
+      abrir(tituloPedido(quantos),
+        el('p', { className: 'relato', textContent: `${nomeTela(vista)}. Está vendo a ponte? Toque em como está agora.` }), ...linhas, fim);
+    } else {
+      const ir = novo => { vista = { ...vista, ...novo }; salvar(); desenhar(); folhaResponder(desde, 0); };
+      const troca = botao(nomeSentido(vista.sentido), '', () => ir({ sentido: vista.sentido === 'foz' ? 'cde' : 'foz' }));
+      troca.append(icone('i-troca'));
+      troca.setAttribute('aria-label', `Sentido ${nomeSentido(vista.sentido)}. Tocar para inverter`);
+      const caminho = el('div', { className: 'caminho' }, troca, ...Object.keys(MODOS).map(modo => {
+        const b = botao('', '', () => ir({ modo }));
+        b.append(icone('i-' + modo));
+        b.setAttribute('aria-label', MODOS[modo]);
+        b.setAttribute('aria-pressed', modo === vista.modo);
+        return b;
+      }));
+      abrir('Como está a ponte agora?', el('p', { className: 'relato', textContent: 'Confira o sentido e toque no que está vendo.' }), caminho, ...linhas, fim);
+    }
     $('folha').classList.add('compacta');
   }
 
@@ -1301,6 +1413,7 @@
       atualizarSino();
       reler();
       atualizar();
+      conferirPerto();
     } else if (COMPARTILHA && relogioPendente()) {
       // Saiu do app antes dos 5 s de desfazer: envia já.
       clearTimeout(relogioEnvio);
@@ -1320,6 +1433,8 @@
     else receberAviso(e.data?.aviso, e.data?.tela);
   });
   atualizarSino();
+  conferirPerto();
+  setInterval(conferirPerto, MINUTO);
   if (tipoAviso === 'avisos') folhaAvisos();
   // O navegador pode trocar o endereço de entrega: confirma a inscrição a cada abertura.
   if (avisosLigados()) inscrever(avisos).catch(() => {});
