@@ -120,8 +120,8 @@
     return v && agora() - v.t < VALE && v.valor ? v : null;
   };
 
-  // Fila só aparece se a maioria não diz que está fluindo; senão a luz se contradiz.
-  const filaVisivel = (id, onde) => (situacao(id, onde).cor === 'verde' ? null : ultimoValido(id, 'fila', onde));
+  // Fila só aparece com a luz em lento ou parado; com "fluindo" ou "sem relato" a luz se contradiz.
+  const filaVisivel = (id, onde) => (['amarelo', 'vermelho'].includes(situacao(id, onde).cor) ? ultimoValido(id, 'fila', onde) : null);
 
   // Maioria dos últimos 20 min (no empate, a mais recente); sem ninguém nesse prazo, a última da hora.
   function situacao(id, onde) {
@@ -615,7 +615,10 @@
     partes.push(filas);
     if (mudouNoCartao) partes.push(botao('Pronto', 'cheia principal pronto', fechar));
     if (minha) partes.push(botao(`Apagar minha marcação (${SIGNIFICADO[minha.valor].toLowerCase()})`, 'minha', fazer(() => {
-      alterar(`${p.nome}: sua marcação foi apagada`, () => { dados.votos = dados.votos.filter(v => v !== minha); });
+      alterar(`${p.nome}: sua marcação foi apagada`, () => {
+        // A fila vai junto: sozinha, ela ficaria numa luz sem relato.
+        dados.votos = dados.votos.filter(v => v !== minha && !(v.quem === 'eu' && v.tipo === 'fila' && v.k === minha.k));
+      });
     })));
     abrir(p.nome, ...partes);
   }
@@ -624,7 +627,7 @@
     let ponto = pontos().find(p => p.id === 'acesso');
     const tempos = el('div');
     const mostrarTempos = () => {
-      const atual = ultimoValido(ponto.id, 'fila')?.valor;
+      const atual = filaVisivel(ponto.id)?.valor;
       const caixa = escolha(FILAS.map(([nome, curto]) => [curto, nome]), atual, fila => {
         fechar();
         marcarFila(ponto, fila);

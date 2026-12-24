@@ -1,5 +1,5 @@
 // Rede primeiro, para receber versões novas; o cache só entra quando não há internet.
-const CACHE = 'ponte-ao-vivo-v4';
+const CACHE = 'ponte-ao-vivo-v5';
 const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'manifest.webmanifest', 'icones/marca.svg', 'icones/icone.svg', 'icones/icone-192.png'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())));
