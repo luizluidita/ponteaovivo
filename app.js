@@ -186,6 +186,7 @@
   const pedidos = (onde = vista) => doTipo('pedido', 'pedido', onde).filter(v => v.valor && agora() - v.t < VALE_PEDIDO && !respostaA(v));
   const meuPedido = (onde = vista) => pedidos(onde).find(v => v.quem === 'eu');
   const TELAS = ['foz', 'cde'].flatMap(sentido => Object.keys(MODOS).map(modo => ({ sentido, modo })));
+  const tituloPedido = n => `${pessoas(n)} ${n === 1 ? 'pede' : 'pedem'} atualização`;
   const nomeTela = v => `${nomeSentido(v.sentido)}, ${MODOS[v.modo].toLowerCase()}`;
 
   // Toda alteração passa por aqui, para que sempre possa ser desfeita.
@@ -322,14 +323,20 @@
         if (r && r.quem !== 'eu' && deOutros) {
           const ponto = r.k.split('/')[2];
           const daqui = onde.sentido === vista.sentido && onde.modo === vista.modo;
-          return [{ som: 'resposta', daqui, texto: `Responderam seu pedido${daqui ? '' : ` (${nomeTela(onde)})`}. Trânsito ${{ verde: 'liberado', amarelo: 'lento', vermelho: 'parado' }[r.valor]} ${LUGAR[ponto]}` }];
+          const trafego = `Trânsito ${{ verde: 'liberado', amarelo: 'lento', vermelho: 'parado' }[r.valor]} ${LUGAR[ponto]}`;
+          registrar({ tipo: 'resposta', titulo: trafego, corpo: `Responderam seu pedido: ${nomeTela(onde)}`, tela: `${onde.sentido}/${onde.modo}` });
+          return [{ som: 'resposta', daqui, texto: `Responderam seu pedido${daqui ? '' : ` (${nomeTela(onde)})`}. ${trafego}` }];
         }
-        if (!r && agora() - a.meu.t >= VALE_PEDIDO) avisar('Ninguém respondeu seu pedido. Se quiser, peça de novo.', false);
+        if (!r && agora() - a.meu.t >= VALE_PEDIDO) {
+          avisar('Ninguém respondeu seu pedido. Se quiser, peça de novo.', false);
+          registrar({ tipo: 'semresposta', titulo: 'Ninguém respondeu seu pedido', corpo: nomeTela(onde), tela: `${onde.sentido}/${onde.modo}` });
+        }
         return [];
       }
       const id = `pedido|${chave('', onde)}`;
       if (!deOutros || a.n || !d.n || d.meu || Date.now() - (ultimoAlerta[id] || -Infinity) < DESCANSO_PEDIDO) return [];
       ultimoAlerta[id] = Date.now();
+      registrar({ tipo: 'pedido', titulo: tituloPedido(d.n), corpo: nomeTela(onde), tela: `${onde.sentido}/${onde.modo}` });
       return [{ som: 'pedido', texto: `Estão pedindo atualização: ${nomeTela(onde)}`,
         fala: `Estão pedindo atualização. De ${onde.sentido === 'foz' ? 'Ciudad del Este para Foz' : 'Foz para Ciudad del Este'}, ${MODOS[onde.modo].toLowerCase()}` }];
     });
@@ -366,6 +373,7 @@
     // A resposta ao meu pedido já diz como está o trânsito: não repete a mesma frase.
     const respondido = dosPedidos.find(n => n.som === 'resposta' && n.daqui);
     if (respondido) novos.splice(0, novos.length, ...novos.filter(n => !respondido.texto.endsWith(n.texto)));
+    novos.forEach(n => registrar({ tipo: 'transito', titulo: n.texto, corpo: nomeTela(vista), tela }));
     novos.push(...dosPedidos);
     if (!novos.length) return;
 
@@ -460,6 +468,10 @@
         await chamar('votar', { p_k: k, p_tipo: tipo, p_valor: tipo === 'policia' && novo[0] ? 'sim' : novo[0], p_ha: Math.max(0, Math.round((Date.now() - novo[1]) / 1000)) })
           .catch(e => { if (e.status !== 400) throw e; }); // recusada de vez: não trava as próximas
         enviados[id] = novo;
+        if (tipo === 'pedido') {
+          const [sentido, modo] = k.split('/');
+          registrar({ tipo: 'meu', titulo: 'Você pediu atualização', corpo: nomeTela({ sentido, modo }), tela: `${sentido}/${modo}`, t: novo[1], lido: true });
+        }
       } else {
         await chamar('apagar', { p_k: k, p_tipo: tipo });
         delete enviados[id];
@@ -484,6 +496,7 @@
       const chegou = Date.now();
       dados.votos = [...meus(), ...lista.map(v => ({ k: v.k, tipo: v.tipo, valor: v.valor, quem: 'outro', t: chegou - v.ha * 1000 }))];
       verificarAlertas(jaRecebeu);
+      if (!jaRecebeu) registrarAtivos();
       jaRecebeu = true;
       ligado = true;
       atenderAviso();
@@ -496,15 +509,13 @@
 
   /* ---------- Avisos com o app fechado ---------- */
 
-  // Em teste: só aparece no aparelho que abriu o app uma vez com #avisos no endereço.
-  const CHAVE_AVISOS = 'ponte-ao-vivo:avisos'; // 'nao' | 'pedidos' | 'respostas'; sem nada, não está no teste
+  const CHAVE_AVISOS = 'ponte-ao-vivo:avisos'; // 'nao' | 'pedidos' | 'respostas'; sem nada, ainda não escolheu
+  const CHAVE_CONVITE = 'ponte-ao-vivo:convite-avisos'; // já perguntamos uma vez, depois do primeiro pedido
   let avisos = null;
-  try {
-    if (location.hash === '#avisos' && !localStorage.getItem(CHAVE_AVISOS)) localStorage.setItem(CHAVE_AVISOS, 'nao');
-    avisos = localStorage.getItem(CHAVE_AVISOS);
-  } catch { /* sem armazenamento não há como avisar */ }
+  try { avisos = localStorage.getItem(CHAVE_AVISOS); } catch { /* sem armazenamento não há como avisar */ }
   const guardarAvisos = v => { avisos = v; localStorage.setItem(CHAVE_AVISOS, v); };
-  const PODE_AVISAR = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const PODE_AVISAR = COMPARTILHA && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const avisosLigados = () => PODE_AVISAR && ['pedidos', 'respostas'].includes(avisos) && Notification.permission === 'granted';
 
   async function inscrever(quais) {
     const registro = await navigator.serviceWorker.ready;
@@ -527,30 +538,93 @@
         await (await (await navigator.serviceWorker.ready).pushManager.getSubscription())?.unsubscribe();
       } else {
         // O pedido de permissão vem antes de tudo: o iPhone só aceita logo depois do toque.
-        if (await Notification.requestPermission() !== 'granted') { folhaAvisos('As notificações estão bloqueadas para este app. Libere nas configurações do celular e tente de novo.'); return; }
+        if (await Notification.requestPermission() !== 'granted') {
+          folhaAvisos('O celular está bloqueando as notificações do app. Para liberar: segure o ícone do app (ou do Chrome), toque em Informações do app, Notificações, e permita. Depois volte aqui.');
+          return;
+        }
         await inscrever(quais);
       }
       guardarAvisos(quais);
-      folhaAvisos(quais === 'nao' ? 'Avisos desligados.' : 'Pronto, avisos ligados neste aparelho.');
+      folhaAvisos(quais === 'nao' ? 'Notificações desligadas.' : 'Pronto! O celular vai mostrar um aviso agora, para você ver como é.');
     } catch {
       folhaAvisos('Não deu certo agora. Confira a internet e tente de novo.');
     }
   }
 
-  function folhaAvisos(recado) {
-    if (!PODE_AVISAR) {
-      abrir('Avisos com o app fechado', el('p', { textContent: 'Este navegador não recebe avisos. No iPhone, primeiro coloque o app na tela inicial (Compartilhar, "Adicionar à Tela de Início") e abra por lá. No Android, use o Chrome.' }));
-      return;
+  async function mandarTeste() {
+    folhaAvisos('Um momento…');
+    try {
+      await inscrever(avisos); // se o servidor perdeu a inscrição, refaz
+      const foi = await chamar('testar_aviso', {});
+      folhaAvisos(foi ? 'Feche o app agora. O aviso de teste chega em uns 10 segundos.' : 'Espere uns segundos e tente de novo. Se não der, desligue e ligue as notificações.');
+    } catch {
+      folhaAvisos('Não deu certo agora. Confira a internet e tente de novo.');
     }
-    const estado = el('p', { textContent: recado || 'O celular avisa mesmo com o app fechado. Pedidos chegam das 5h às 22h, no máximo um a cada 30 minutos.' });
+  }
+
+  // O sino conta os avisos ainda não vistos; a lista guarda os dos últimos 7 dias, só neste aparelho.
+  async function atualizarSino() {
+    const novos = (await listaAvisos.ler()).itens.filter(a => !a.lido).length;
+    $('sino-conta').hidden = !novos;
+    $('sino-conta').textContent = novos > 9 ? '9+' : novos;
+    $('sino').setAttribute('aria-label', novos ? `Notificações: ${novos} ${novos === 1 ? 'nova' : 'novas'}` : 'Notificações');
+    if (folhaViva === folhaAvisosViva && novos) folhaAvisos();
+  }
+  const registrar = aviso => listaAvisos.juntar(aviso).then(atualizarSino);
+  // Pedidos feitos enquanto o app estava fechado também entram na lista.
+  const registrarAtivos = () => TELAS.forEach(onde => {
+    const lista = pedidos(onde);
+    if (lista.length && !meuPedido(onde)) registrar({ tipo: 'pedido', titulo: tituloPedido(lista.length), corpo: nomeTela(onde), tela: `${onde.sentido}/${onde.modo}`, t: lista.at(-1).t });
+  });
+
+  const folhaAvisosViva = () => {};
+  let vezAvisos = 0;
+  async function folhaAvisos(recado) {
+    const vez = ++vezAvisos;
+    const { itens } = await listaAvisos.ler();
+    if (vez !== vezAvisos) return; // já há uma versão mais nova sendo montada
+    const ligados = avisosLigados();
+    const estado = el('p', { className: 'recado', textContent: recado || (!PODE_AVISAR
+      ? 'Este navegador não recebe avisos com o app fechado. No Android, use o Chrome. No iPhone, coloque o app na tela inicial (Compartilhar, "Adicionar à Tela de Início") e abra por lá.'
+      : ligados ? 'Ligadas neste celular, mesmo com o app fechado.' : 'Desligadas. Ligue para o celular avisar mesmo com o app fechado.') });
     estado.setAttribute('role', 'status');
-    const opcoes = escolha([['pedidos', 'Pedidos e respostas'], ['respostas', 'Só respostas ao meu pedido'], ['nao', 'Desligado']], avisos, v => {
-      estado.textContent = 'Um momento…';
-      opcoes.querySelectorAll('button').forEach(b => { b.disabled = true; });
-      trocarAvisos(v);
-    });
-    opcoes.classList.add('uma');
-    abrir('Avisos com o app fechado', estado, opcoes);
+    const partes = [estado];
+    if (ligados) {
+      partes.push(escolha([['pedidos', 'Pedidos e respostas'], ['respostas', 'Só respostas']], avisos, trocarAvisos),
+        el('div', { className: 'dupla' }, botao('Mandar um teste', '', mandarTeste), botao('Desligar', '', () => trocarAvisos('nao'))));
+    } else if (PODE_AVISAR) partes.push(botao('Ligar notificações', 'cheia principal', () => trocarAvisos('pedidos')));
+
+    partes.push(el('h3', { textContent: 'Últimos avisos' }));
+    if (!itens.length) partes.push(el('p', { textContent: 'Nenhum aviso ainda. Aqui ficam os pedidos de atualização, as respostas e as mudanças no trânsito.' }));
+    else {
+      partes.push(el('ul', { className: 'historico' }, ...itens.map(a => {
+        const desenho = icone({ pedido: 'i-mao', meu: 'i-mao', resposta: 'i-gente', transito: 'i-carro' }[a.tipo] || 'i-sino');
+        const quandoFoi = dia(a.t) === dia(Date.now()) ? hora(a.t) : `${dia(a.t)}, ${hora(a.t)}`;
+        const texto = el('span', {}, el('b', { textContent: a.titulo }), el('small', { textContent: a.corpo || '' }));
+        const linha = a.tela ? el('button', {}, desenho, texto, el('time', { textContent: quandoFoi }))
+          : el('div', {}, desenho, texto, el('time', { textContent: quandoFoi }));
+        if (a.tela) linha.addEventListener('click', () => receberAviso(a.tipo === 'pedido' && Date.now() - a.t < VALE_PEDIDO ? 'pedido' : 'resposta', a.tela));
+        return el('li', { className: a.lido ? '' : 'novo' }, linha);
+      })), botao('Limpar lista', 'cheia', async () => { await listaAvisos.limpar(); atualizarSino(); folhaAvisos(); }));
+    }
+    abrir('Notificações', ...partes);
+    folhaViva = folhaAvisosViva;
+    await listaAvisos.marcarLidos();
+    atualizarSino();
+  }
+
+  // Uma vez só, depois do primeiro pedido: é quando a pessoa entende para que serve.
+  function convidarAvisos() {
+    if (!PODE_AVISAR || avisos || Notification.permission === 'denied') return;
+    try {
+      if (localStorage.getItem(CHAVE_CONVITE)) return;
+      localStorage.setItem(CHAVE_CONVITE, 'sim');
+    } catch { return; }
+    mudouNoCartao = true; // ao fechar, o "Desfazer" do pedido volta
+    abrir('Quer ser avisado?',
+      el('p', { textContent: 'Seu pedido foi feito. Ligue as notificações para o celular avisar quando alguém responder, mesmo com o app fechado.' }),
+      botao('Ligar notificações', 'cheia principal', () => trocarAvisos('pedidos')),
+      botao('Agora não', 'cheia', fechar));
   }
 
   // Tocou na notificação: abre a tela dela e, se ainda houver pedido, o cartão de resposta.
@@ -850,6 +924,7 @@
 
   function pedir() {
     alterar(`Pedido feito. Vale até ${hora(agora() + VALE_PEDIDO)} ou até alguém marcar`, () => votar('pedido', 'pedido', 'sim'));
+    convidarAvisos();
   }
   function tocarPedido() {
     if (meuPedido()) folhaMeuPedido();
@@ -889,7 +964,7 @@
     });
     const fim = el('div', { className: 'fim' }, mudouNoCartao ? botao('Pronto', 'principal', fechar)
       : botao('Também quero saber', 'apagar', () => { fechar(); pedir(); }));
-    abrir(`${pessoas(quantos)} ${quantos === 1 ? 'pede' : 'pedem'} atualização`,
+    abrir(tituloPedido(quantos),
       el('p', { className: 'relato', textContent: `${nomeTela(vista)}. Está vendo a ponte? Toque em como está agora.` }), ...linhas, fim);
     $('folha').classList.add('compacta');
   }
@@ -934,7 +1009,7 @@
       botao('Resumo da ponte', '', folhaResumo),
       botao('Câmeras ao vivo', '', folhaCameras),
       botao('Sons de alerta', '', folhaSons),
-      ...(avisos && COMPARTILHA ? [botao('Avisos com o app fechado', '', () => folhaAvisos())] : []),
+      botao('Notificações', '', () => folhaAvisos()),
       botao('Enviar no WhatsApp', '', enviarWhatsApp),
       botao('Desfazer última marcação', '', () => { fechar(); desfazer(); }),
       botao('Como ler as luzes', '', folhaCores),
@@ -1177,6 +1252,7 @@
   $('fila').addEventListener('click', folhaFila);
   $('policia').addEventListener('click', folhaPolicia);
   $('pedir').addEventListener('click', tocarPedido);
+  $('sino').addEventListener('click', () => folhaAvisos());
   $('menu').addEventListener('click', folhaMenu);
   $('desfazer').addEventListener('click', desfazer);
   $('som').addEventListener('click', trocarSom);
@@ -1220,6 +1296,7 @@
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       ultimoToque = Date.now();
+      atualizarSino();
       reler();
       atualizar();
     } else if (COMPARTILHA && relogioPendente()) {
@@ -1236,9 +1313,13 @@
   const [tipoAviso, telaAviso] = location.hash.slice(1).split('=');
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   if (telaAviso) receberAviso(tipoAviso, telaAviso); else sincronizar();
-  navigator.serviceWorker?.addEventListener('message', e => receberAviso(e.data?.aviso, e.data?.tela));
+  navigator.serviceWorker?.addEventListener('message', e => {
+    if (e.data?.chegou) { atualizarSino(); sincronizar(); } else if (e.data?.aviso && !e.data.tela) folhaAvisos();
+    else receberAviso(e.data?.aviso, e.data?.tela);
+  });
+  atualizarSino();
   if (tipoAviso === 'avisos') folhaAvisos();
   // O navegador pode trocar o endereço de entrega: confirma a inscrição a cada abertura.
-  if (PODE_AVISAR && avisos && avisos !== 'nao' && Notification.permission === 'granted') inscrever(avisos).catch(() => {});
+  if (avisosLigados()) inscrever(avisos).catch(() => {});
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

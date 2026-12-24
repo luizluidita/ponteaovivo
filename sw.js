@@ -1,7 +1,8 @@
 // Rede primeiro, para receber versões novas; o cache entra quando não há internet ou ela não responde.
-const CACHE = 'ponte-ao-vivo-v10';
+importScripts('avisos.js');
+const CACHE = 'ponte-ao-vivo-v11';
 const ESPERA = 3000;
-const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'manifest.webmanifest', 'icones/marca.svg', 'icones/icone.svg', 'icones/icone-192.png'];
+const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'avisos.js', 'manifest.webmanifest', 'icones/marca.svg', 'icones/icone.svg', 'icones/icone-192.png'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS.map(a => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
@@ -24,17 +25,22 @@ self.addEventListener('fetch', e => {
 // Aviso com o app fechado: alguém pediu atualização ou respondeu ao pedido deste aparelho.
 self.addEventListener('push', e => {
   const a = e.data?.json() || {};
-  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(paginas => self.registration.showNotification(a.titulo || 'Ponte ao Vivo', {
-    body: a.corpo, tag: a.tag, renotify: Boolean(a.tag), lang: 'pt-BR', icon: 'icones/icone-192.png', badge: 'icones/selo-96.png',
-    silent: paginas.some(p => p.visibilityState === 'visible'), // o app aberto já faz o próprio som
-    data: { tela: a.tela, tipo: a.tipo },
-  })));
+  const titulo = a.titulo || 'Ponte ao Vivo';
+  e.waitUntil((async () => {
+    // Mostrar vem primeiro: nada pode impedir a notificação de aparecer.
+    await self.registration.showNotification(titulo, {
+      body: a.corpo, tag: a.tag, renotify: Boolean(a.tag), lang: 'pt-BR', icon: 'icones/icone-192.png', badge: 'icones/selo-96.png',
+      vibrate: [200, 100, 200], data: { tela: a.tela, tipo: a.tipo },
+    });
+    await self.listaAvisos.juntar({ tipo: a.tipo, titulo, corpo: a.corpo, tela: a.tela });
+    (await self.clients.matchAll({ type: 'window' })).forEach(p => p.postMessage({ chegou: true }));
+  })());
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   const { tela = '', tipo = '' } = e.notification.data || {};
   e.waitUntil(self.clients.matchAll({ type: 'window' }).then(paginas => {
-    if (!paginas.length) return self.clients.openWindow(`./#${tipo}=${tela}`);
+    if (!paginas.length) return self.clients.openWindow(tela ? `./#${tipo}=${tela}` : './#avisos');
     paginas[0].postMessage({ aviso: tipo, tela });
     return paginas[0].focus();
   }));

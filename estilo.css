@@ -208,4 +208,15 @@ footer { gap: 8px; }
 .resposta button[aria-pressed=true] { border-color: #10373c; } .resposta button[aria-pressed=true]::before { content: "✓"; margin-right: -4px; }
 .resposta [data-cor=vermelho] { --o: var(--vermelho); } .resposta [data-cor=amarelo] { --o: var(--amarelo); } .resposta [data-cor=verde] { --o: var(--verde); }
 @media (prefers-reduced-motion: reduce) { #pedir[data-estado=outros] { animation: none; } }
-.opcoes.uma { grid-template-columns: 1fr; }
+
+/* ---------- Notificações ---------- */
+#sino { position: relative; width: 46px; padding: 0; flex: none; }
+#sino-conta { position: absolute; top: -5px; right: -5px; min-width: 21px; height: 21px; padding: 0 5px; border-radius: 11px; display: grid; place-items: center; background: #e3202f; color: #fff; border: 2px solid var(--fundo); font-size: 12px; line-height: 1; }
+.dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+.historico { list-style: none; margin: 0; padding: 0; }
+.historico li { border-top: 1px solid #d5e2e0; }
+.historico li > * { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; min-height: 54px; padding: 7px 0; background: none; border: 0; border-radius: 8px; text-align: left; white-space: normal; font-weight: 400; }
+.historico svg { width: 22px; height: 22px; fill: none; stroke: #48656a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.historico b, .historico small { display: block; font-size: 14.5px; line-height: 1.3; } .historico small, .historico time { font-size: 13px; color: #48656a; }
+.historico .novo b::after { content: ""; display: inline-block; width: 9px; height: 9px; margin-left: 7px; border-radius: 50%; background: #e3202f; }
+@media (orientation: landscape) and (max-height: 520px) { #sino { width: 44px; } }
