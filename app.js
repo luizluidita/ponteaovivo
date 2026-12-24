@@ -377,8 +377,8 @@
     const grave = ['parou', 'policia', 'fila'].includes(novos[0].som);
     const texto = ditos.map(n => n.texto).join('. ');
     tocar(novos[0].som, `${grave ? 'Atenção! ' : ''}${ditos.map(n => n.fala || n.texto).join('. ')}.`);
-    // Não tira da tela o "Desfazer" de quem acabou de marcar.
-    if ($('aviso').hidden || $('desfazer').hidden) avisar(texto, false);
+    // Não tira da tela o "Desfazer" de quem acabou de marcar, a não ser para mostrar a resposta que a pessoa pediu.
+    if ($('aviso').hidden || $('desfazer').hidden || novos.some(n => n.som === 'resposta')) avisar(texto, false);
   }
 
   function mostrarSom() {
@@ -551,7 +551,7 @@
     const meu = Boolean(meuPedido());
     const b = $('pedir');
     b.dataset.estado = meu ? 'meu' : n ? 'outros' : 'livre';
-    $('pedir-texto').textContent = meu ? `Você pediu${n > 1 ? ` com mais ${n - 1}` : ''}, até ${hora(meuPedido().t + VALE_PEDIDO)}`
+    $('pedir-texto').textContent = meu ? (n > 1 ? `Você e mais ${n - 1} pediram` : `Você pediu, até ${hora(meuPedido().t + VALE_PEDIDO)}`)
       : n ? `${n} ${n === 1 ? 'pede' : 'pedem'} atualização` : 'Pedir atualização';
     // Bolinha nos botões de sentido e modo: há pedido em outra tela.
     const ha = onde => pedidos(onde).some(v => v.quem !== 'eu');
@@ -780,7 +780,7 @@
   function folhaMeuPedido() {
     const n = pedidos().length;
     abrir('Seu pedido está ativo',
-      el('p', { textContent: `${nomeTela(vista)}. ${n > 1 ? `${n} pessoas esperando, com você` : 'Só você pediu até agora'}. Quem está com o app aberto vê o pedido, e você recebe um aviso quando alguém marcar.` }),
+      el('p', { textContent: `${nomeTela(vista)}. ${n > 1 ? `${n} pessoas esperando, com você` : 'Só você pediu até agora'}. Vale até ${hora(meuPedido().t + VALE_PEDIDO)}. Quem está com o app aberto vê o pedido, e você recebe um aviso quando alguém marcar.` }),
       botao('Cancelar meu pedido', 'cheia', () => {
         fechar();
         alterar('Pedido cancelado', () => { dados.votos = dados.votos.filter(v => !(v.quem === 'eu' && v.k === chave('pedido'))); });
