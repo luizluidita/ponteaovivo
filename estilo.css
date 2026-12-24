@@ -184,3 +184,9 @@ dialog .mensagem { white-space: pre-line; background: #f0f5f5; border-radius: 14
 .fim button { min-height: 44px; font-size: 14px; padding: 0 18px; border-radius: 12px; } .fim .apagar { background: none; border: 1.5px solid #b9cbcb; margin-right: auto; padding: 0 12px; }
 .compacta .dica { margin: 8px 0 0; font-size: 13px; }
 @media (orientation: landscape) and (max-height: 520px) { .compacta { border-radius: 20px; } }
+
+/* ---------- Pouca altura e letra grande ---------- */
+@container (max-height: 330px) { #som, #pausa { width: 44px; min-height: 44px; right: 4px; } #som { right: 50px; bottom: 6px; } #aviso { right: 98px; } }
+h1 { overflow: hidden; text-overflow: ellipsis; }
+.lista button { white-space: normal; text-align: left; }
+.resumo b { width: auto; min-width: 46px; }

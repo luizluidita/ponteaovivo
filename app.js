@@ -82,6 +82,8 @@
     const salvo = carregar();
     if (salvo?.dados) {
       dados = { ...dados, ...salvo.dados };
+      // O relógio do celular estava adiantado e foi corrigido: a marcação continua valendo, a partir de agora.
+      if (COMPARTILHA) dados.votos.forEach(v => { v.t = Math.min(v.t, Date.now()); });
       // Fora votos de mais de um dia e os feitos com o relógio de teste adiantado.
       dados.votos = dados.votos.filter(v => v.t <= Date.now() && Date.now() - v.t < 24 * VALE);
       aparelho = salvo.aparelho || null;
@@ -91,13 +93,43 @@
       if (salvo.vista?.sentido === 'cde') vista.sentido = 'cde';
     }
   } catch { /* sem armazenamento: o app funciona só nesta visita */ }
-  aparelho ||= crypto.randomUUID();
+  const sortearCodigo = () => {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const b = crypto.getRandomValues(new Uint8Array(16)); // navegadores antigos
+    b[6] = (b[6] & 15) | 64;
+    b[8] = (b[8] & 63) | 128;
+    return [...b].map(n => n.toString(16).padStart(2, '0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
+  };
 
+  let gravado = null; // o último texto que esta página gravou ou leu
+  try { gravado = localStorage.getItem(CHAVE); } catch { /* idem */ }
   const salvar = () => {
     // As marcações dos outros vêm sempre do servidor; guardá-las aqui só mostraria dados velhos.
     const guardar = COMPARTILHA ? { ...dados, votos: meus() } : dados;
-    try { localStorage.setItem(CHAVE, JSON.stringify({ dados: guardar, vista, aparelho, enviados })); } catch { /* idem */ }
+    try {
+      const texto = JSON.stringify({ dados: guardar, vista, aparelho, enviados });
+      localStorage.setItem(CHAVE, texto);
+      gravado = texto;
+    } catch { /* idem */ }
   };
+  // Grava o código já na primeira visita: outra aba aberta em seguida precisa usar o mesmo.
+  if (!aparelho) { aparelho = sortearCodigo(); salvar(); }
+
+  // O app instalado e uma aba do navegador usam o mesmo armazenamento: fica com o que a outra página gravou.
+  function reler() {
+    try {
+      const texto = localStorage.getItem(CHAVE);
+      if (!texto || texto === gravado) return;
+      const novo = JSON.parse(texto);
+      gravado = texto;
+      dados = { ...dados, ...novo.dados, votos: COMPARTILHA ? [...novo.dados.votos, ...dados.votos.filter(v => v.quem !== 'eu')] : novo.dados.votos };
+      aparelho = novo.aparelho;
+      enviados = novo.enviados;
+      desfeitos = []; // desfazer traria de volta o estado antigo desta página
+      verificarAlertas(false);
+      desenhar();
+    } catch { /* idem */ }
+  }
   const pontos = () => PONTOS[vista.modo];
   const chave = (id, v = vista) => `${v.sentido}/${v.modo}/${id}`;
 
@@ -205,13 +237,20 @@
   let relogioVoz = null;
   const calar = () => { clearTimeout(relogioVoz); window.speechSynthesis?.cancel(); };
 
-  function falar(frase) {
+  let falaAtual = null; // guardada para o navegador não descartar a fala antes do fim
+  function falar(frase, semEscolher = false) {
     if (!comSom || !comVoz || document.hidden || !window.speechSynthesis) return;
     const fala = new SpeechSynthesisUtterance(frase);
     fala.lang = 'pt-BR';
     const vozes = speechSynthesis.getVoices().filter(v => /^pt/i.test(v.lang));
-    fala.voice = vozes.find(v => /^pt[-_]BR/i.test(v.lang)) || vozes[0] || null;
+    // O celular pode listar uma voz que não está instalada: se ela falhar, tenta uma vez com a voz padrão.
+    if (!semEscolher) {
+      fala.voice = vozes.find(v => /^pt[-_]BR/i.test(v.lang)) || vozes[0] || null;
+      fala.onerror = e => { if (fala === falaAtual && !['canceled', 'interrupted', 'not-allowed'].includes(e.error)) falar(frase, true); };
+    }
     fala.rate = 1.05;
+    falaAtual = fala;
+    speechSynthesis.resume(); // solta a fila de voz que ficou parada
     speechSynthesis.speak(fala);
   }
   const CHAVE_SOM = 'ponte-ao-vivo:som';
@@ -235,7 +274,7 @@
     if (frase) {
       calar();
       const [inicio, dura] = notas.at(-1);
-      relogioVoz = setTimeout(falar, (inicio + dura) * 1000 + 250, frase); // a voz entra depois dos bipes
+      relogioVoz = setTimeout(() => falar(frase), (inicio + dura) * 1000 + 250); // a voz entra depois dos bipes
     }
     const agoraAudio = audio.currentTime + .03;
     notas.forEach(([inicio, dura, freq]) => {
@@ -288,7 +327,7 @@
     // Várias mudanças juntas: um som só, o mais importante (a ordem é a de SONS).
     const ordem = Object.keys(SONS);
     novos.sort((a, b) => ordem.indexOf(a.som) - ordem.indexOf(b.som));
-    const texto = novos.slice(0, 2).map(n => n.texto).join('. ');
+    const texto = novos.filter((n, i) => i < 2 || n.som === 'policia').map(n => n.texto).join('. ');
     const grave = ['parou', 'policia', 'fila'].includes(novos[0].som);
     tocar(novos[0].som, `${grave ? 'Atenção! ' : ''}${texto}.`);
     // Não tira da tela o "Desfazer" de quem acabou de marcar.
@@ -328,21 +367,29 @@
   const ESPERA_ENVIO = 5000; // tempo para desfazer antes de os outros verem
   let ligado = null;         // null: ainda não tentou; true ou false: última tentativa
   let enviando = false;
+  let envioAtual = null;     // o envio da última sincronização, para não chegar depois de um mais novo
+  let jaRecebeu = false;     // a primeira busca que dá certo só mostra a situação, sem alerta
   let ultimaBusca = 0;
   let ultimoToque = Date.now();
   let relogioEnvio = null;
   const relogioPendente = () => relogioEnvio !== null;
 
   async function chamar(funcao, corpo) {
-    const r = await fetch(`${SERVIDOR.url}/rest/v1/rpc/${funcao}`, {
-      method: 'POST',
-      headers: { apikey: SERVIDOR.chave, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_aparelho: aparelho, ...corpo }),
-      signal: AbortSignal.timeout(15000),
-      keepalive: true, // termina o envio mesmo se a pessoa sair do app
-    });
-    if (!r.ok) throw Object.assign(new Error(`${funcao}: ${r.status}`), { status: r.status });
-    return r.status === 204 ? null : r.json();
+    const corte = new AbortController();
+    const relogio = setTimeout(() => corte.abort(), 15000);
+    try {
+      const r = await fetch(`${SERVIDOR.url}/rest/v1/rpc/${funcao}`, {
+        method: 'POST',
+        headers: { apikey: SERVIDOR.chave, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_aparelho: aparelho, ...corpo }),
+        signal: corte.signal,
+        keepalive: true, // termina o envio mesmo se a pessoa sair do app
+      });
+      if (!r.ok) throw Object.assign(new Error(`${funcao}: ${r.status}`), { status: r.status });
+      return r.status === 204 ? null : await r.json();
+    } finally {
+      clearTimeout(relogio);
+    }
   }
 
   function agendarEnvio() {
@@ -360,6 +407,9 @@
       const novo = locais[id];
       if (novo && String(novo) === String(enviados[id])) return;
       if (novo) {
+        // A caminho: se a resposta se perder e a pessoa desfizer, ainda é preciso apagar no servidor.
+        enviados[id] = null;
+        salvar();
         await chamar('votar', { p_k: k, p_tipo: tipo, p_valor: tipo === 'policia' && novo[0] ? 'sim' : novo[0], p_ha: Math.max(0, Math.round((Date.now() - novo[1]) / 1000)) })
           .catch(e => { if (e.status !== 400) throw e; }); // recusada de vez: não trava as próximas
         enviados[id] = novo;
@@ -377,11 +427,17 @@
     enviando = true;
     ultimaBusca = Date.now();
     try {
-      await enviar();
-      const lista = await chamar('ler', {});
+      envioAtual = enviar();
+      const falha = await envioAtual.then(() => null, e => e);
+      const lista = await chamar('ler', {}); // mesmo com o envio recusado, continua recebendo o que os outros marcam
+      if (falha && !falha.status) throw falha;
+      if (document.hidden) { enviando = false; return; } // busca de novo ao voltar, para o alerta não se perder
+      // Refaz a base com os dados antigos na hora e na tela de agora: só o que chegou é novidade.
+      verificarAlertas(false);
       const chegou = Date.now();
       dados.votos = [...meus(), ...lista.map(v => ({ k: v.k, tipo: v.tipo, valor: v.valor, quem: 'outro', t: chegou - v.ha * 1000 }))];
-      verificarAlertas(ligado !== null); // na primeira busca, só conhece a situação
+      verificarAlertas(jaRecebeu);
+      jaRecebeu = true;
       ligado = true;
     } catch {
       ligado = false;
@@ -438,6 +494,7 @@
     });
     if (COMPARTILHA) $('teste').textContent = ligado ? 'Ao vivo' : ligado === null ? 'Conectando…' : 'Sem conexão';
     desenharVeiculos();
+    if ($('folha').open) folhaViva?.();
   }
 
   /* ---------- Veículos ---------- */
@@ -518,8 +575,14 @@
   /* ---------- Folhas ---------- */
 
   let relogioFolha;
+  let folhaViva = null;       // refaz o cartão aberto quando os dados mudam
+  let abriuEm = -Infinity;    // o conteúdo acabou de mudar embaixo do dedo
+  let mudouSozinha = -Infinity;
+  let ultimoClique = null;
   function abrir(titulo, ...conteudo) {
     clearInterval(relogioFolha);
+    folhaViva = null;
+    abriuEm = performance.now();
     $('folha').classList.remove('compacta');
     $('folha-titulo').textContent = titulo;
     $('folha-corpo').replaceChildren(...conteudo);
@@ -560,8 +623,8 @@
       votar(p.id, 'cor', fila === '30m' ? 'amarelo' : 'vermelho');
     });
   }
-  function marcarPolicia(p) {
-    const policia = !ultimoValido(p.id, 'policia');
+  // Quem chama diz se é para marcar ou tirar, conforme o que o botão mostrava.
+  function marcarPolicia(p, policia) {
     alterar(policia ? `${p.nome}: polícia no local` : `${p.nome}: sem polícia`, () => votar(p.id, 'policia', policia));
   }
 
@@ -569,13 +632,13 @@
   function tirar(p, tipos, texto) {
     const k = chave(p.id);
     alterar(`${p.nome}: ${texto}`, () => {
-      dados.votos = dados.votos.filter(v => !(v.quem === 'eu' && v.k === k && v.valor && tipos.includes(v.tipo)));
+      dados.votos = dados.votos.filter(v => !(v.quem === 'eu' && v.k === k && tipos.includes(v.tipo)));
     });
   }
 
   // O cartão da luz faz tudo e continua aberto, para marcar mais de uma coisa (parado e polícia, por exemplo).
   let mudouNoCartao = false;
-  function folhaLuz(p) {
+  function folhaLuz(p, sozinha = false) {
     const s = situacao(p.id);
     // A situação em uma linha; com opiniões diferentes, os votos aparecem no lugar da idade.
     let relato = 'Ninguém marcou ainda';
@@ -590,7 +653,14 @@
     const minha = tipo => doTipo(p.id, tipo).find(v => v.quem === 'eu' && v.valor && agora() - v.t < VALE)?.valor;
     const [cor, fila] = [minha('cor'), minha('fila')];
     const policia = ultimoValido(p.id, 'policia');
-    const fazer = acao => () => { acao(); mudouNoCartao = true; folhaLuz(p); };
+    const fazer = acao => () => {
+      const lugar = [...$('folha-corpo').querySelectorAll('button')].indexOf(document.activeElement);
+      mudouNoCartao = true;
+      folhaViva = null; // o cartão é refeito logo abaixo
+      acao();
+      folhaLuz(p);
+      if (lugar >= 0) [...$('folha-corpo').querySelectorAll('button')][lugar]?.focus({ preventScroll: true });
+    };
     const opcao = (tom, desenho, nome, marcada, acao) => {
       const b = botao('', '', fazer(acao));
       b.dataset.cor = tom;
@@ -604,17 +674,28 @@
     filas.classList.add('filas');
     filas.prepend(el('span', { textContent: 'Fila' }));
     partes.push(el('div', { className: 'operacoes' },
-      situar('vermelho'), opcao('policia', icone('i-sirene'), 'Polícia', Boolean(policia), () => marcarPolicia(p)), situar('amarelo'), situar('verde')), filas);
+      situar('vermelho'), opcao('policia', icone('i-sirene'), 'Polícia', Boolean(policia), () => marcarPolicia(p, !policia)), situar('amarelo'), situar('verde')), filas);
     const tenho = cor || fila || minha('policia');
-    if (tenho) partes.push(el('p', { className: 'dica', textContent: 'Marcou sem querer? Toque de novo para tirar.' }));
+    if (cor || fila || (policia && minha('policia'))) partes.push(el('p', { className: 'dica', textContent: 'Marcou sem querer? Toque de novo para tirar.' }));
     if (mudouNoCartao || tenho) {
       const fim = el('div', { className: 'fim' });
       if (tenho) fim.append(botao('Tirar tudo que marquei', 'apagar', fazer(() => tirar(p, ['cor', 'fila', 'policia'], 'suas marcações foram tiradas'))));
       if (mudouNoCartao) fim.append(botao('Pronto', 'principal', fechar));
       partes.push(fim);
     }
+    if (sozinha) {
+      // Atualização de fundo: só troca os botões se algum mudou, para não perder toque nem foco.
+      const html = lista => lista.map(e => e.outerHTML).join('');
+      const [linha, ...resto] = $('folha-corpo').children;
+      if (html(resto) === html(partes.slice(1))) {
+        if (linha.textContent !== relato) linha.textContent = relato;
+        return;
+      }
+      mudouSozinha = performance.now();
+    }
     abrir(p.nome, ...partes);
     $('folha').classList.add('compacta');
+    folhaViva = () => folhaLuz(p, true);
   }
 
   function folhaFila() {
@@ -644,9 +725,9 @@
   function folhaPolicia() {
     abrir('Polícia', el('p', { textContent: 'Marque só a fiscalização na ponte ou na aduana que deixa a fila mais lenta. Não use para avisar de blitz.' }),
       el('p', { textContent: 'Toque no local para marcar. Toque de novo para tirar.' }),
-      escolha(pontos().map(p => [p, p.nome + (ultimoValido(p.id, 'policia') ? ' ✓' : '')]), null, p => {
+      escolha(pontos().map(p => [p, Boolean(ultimoValido(p.id, 'policia'))]).map(([p, tem]) => [[p, tem], p.nome + (tem ? ' ✓' : '')]), null, ([p, tem]) => {
         fechar();
-        marcarPolicia(p);
+        marcarPolicia(p, !tem);
       }));
   }
 
@@ -678,11 +759,13 @@
   function piorPonto(onde) {
     const lista = comRelato(onde);
     if (!lista.length) return { cor: 'nada' };
-    const pior = lista.reduce((a, b) => (CORES.indexOf(b.cor) > CORES.indexOf(a.cor) ? b : a));
+    // Com dois pontos iguais, vale o relato mais recente.
+    const pior = lista.reduce((a, b) => ((CORES.indexOf(b.cor) - CORES.indexOf(a.cor) || b.t - a.t) > 0 ? b : a));
     return { ...pior, fila: FILAS.map(f => f[1]).filter(f => lista.some(s => s.fila === f)).at(-1) };
   }
 
   function folhaResumo() {
+    const rolagem = folhaViva === folhaResumo ? $('folha').scrollTop : 0;
     const blocos = ['cde', 'foz'].flatMap(sentido => [
       el('h3', { textContent: nomeSentido(sentido) }),
       el('div', { className: 'lista' }, ...Object.keys(MODOS).map(modo => {
@@ -695,6 +778,8 @@
       })),
     ]);
     abrir('Resumo da ponte', el('p', { textContent: 'Mostra o ponto mais travado de cada caminho. Toque para abrir no mapa.' }), ...blocos);
+    $('folha').scrollTop = rolagem;
+    folhaViva = folhaResumo;
   }
 
   function folhaCameras() {
@@ -732,7 +817,9 @@
 
   // Com uma travessia esquecida, a entrada na fila já é conhecida; sem ela, conta de agora para trás.
   function formMinutos(aberta) {
-    const campo = el('input', { type: 'number', min: 1, max: 1440, step: 1, required: true, inputMode: 'numeric', id: 'minutos' });
+    // Já se sabe quando entrou na fila: não pode ter levado mais do que o tempo que passou.
+    const maximo = aberta ? Math.min(1440, Math.floor((Date.now() - aberta.inicio) / 60000)) : 1440;
+    const campo = el('input', { type: 'number', min: 1, max: maximo, step: 1, required: true, inputMode: 'numeric', id: 'minutos' });
     const form = el('form', { className: 'minutos' }, el('label', { htmlFor: 'minutos' }, 'Quantos minutos levou?', campo), el('button', { textContent: 'Salvar' }));
     form.addEventListener('submit', e => {
       e.preventDefault();
@@ -793,7 +880,7 @@
     const minhas = dados.travessias.filter(t => t.sentido === vista.sentido && t.modo === vista.modo);
     const intro = el('p', { textContent: `Tempo médio das suas travessias, ${nomeSentido(vista.sentido)}, ${MODOS[vista.modo].toLowerCase()}, pela hora de entrada na fila.` });
     if (!minhas.length) {
-      abrir('Horários', intro, el('p', { textContent: 'Ainda não há travessias registradas neste sentido.' }),
+      abrir('Horários', intro, el('p', { textContent: 'Ainda não há travessias registradas neste sentido e modo.' }),
         botao('Registrar travessia', 'cheia principal', folhaTravessia));
       return;
     }
@@ -885,9 +972,23 @@
   $('pausa').addEventListener('click', () => { parado = !parado; mostrarPausa(); });
   $('teste').addEventListener('click', COMPARTILHA ? folhaConexao : folhaTeste);
   $('fechar').addEventListener('click', fechar);
-  $('folha').addEventListener('click', e => { if (e.target === $('folha')) fechar(); });
+  // O segundo toque de um toque duplo cairia num botão que acabou de aparecer embaixo do dedo.
+  addEventListener('click', e => {
+    const agoraMs = performance.now();
+    const antes = ultimoClique;
+    ultimoClique = { t: agoraMs, x: e.clientX, y: e.clientY };
+    if (!e.detail || !$('folha').open) return; // teclado e leitor de tela passam
+    const repetido = antes && agoraMs - antes.t < 450 && agoraMs - abriuEm < 450 && Math.hypot(e.clientX - antes.x, e.clientY - antes.y) < 40;
+    if (repetido || agoraMs - mudouSozinha < 350) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
+  $('folha').addEventListener('click', e => {
+    if (e.target !== $('folha')) return;
+    const r = $('folha').getBoundingClientRect(); // a margem branca do cartão não é "fora"
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) fechar();
+  });
   $('folha').addEventListener('close', () => {
     clearInterval(relogioFolha);
+    folhaViva = null;
     // O aviso com "Desfazer" ficou atrás do cartão: mostra de novo.
     if (mudouNoCartao && desfeitos.length) avisar(desfeitos.at(-1).texto, true);
     mudouNoCartao = false;
@@ -902,21 +1003,25 @@
   const atualizar = () => { if (!document.hidden) { desenhar(); if (!relogioPendente()) sincronizar(); } };
   setInterval(() => {
     const espera = Date.now() - ultimoToque < 2 * MINUTO ? 10000 : 30000;
-    if (Date.now() - ultimaBusca >= espera - 500) atualizar();
+    if (Math.abs(Date.now() - ultimaBusca) >= espera - 500) atualizar();
   }, 10000);
   addEventListener('pointerdown', () => { ultimoToque = Date.now(); });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       ultimoToque = Date.now();
+      reler();
       atualizar();
     } else if (COMPARTILHA && relogioPendente()) {
       // Saiu do app antes dos 5 s de desfazer: envia já.
       clearTimeout(relogioEnvio);
       relogioEnvio = null;
-      enviar().catch(() => {}); // sem internet, vai na próxima vez que abrir
+      // Repete depois do envio que já estava a caminho, para o valor antigo não chegar por último.
+      const antes = envioAtual;
+      enviar().catch(() => {}).then(() => antes).catch(() => {}).then(enviar).catch(() => {}); // sem internet, vai na próxima vez que abrir
     }
   });
   addEventListener('online', atualizar);
+  addEventListener('storage', e => { if (e.key === CHAVE) reler(); });
   sincronizar();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
