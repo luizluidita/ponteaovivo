@@ -9,6 +9,7 @@
   const MINUTO = 60000;
   const FORTE = 20 * MINUTO; // até aqui a cor fica forte
   const VALE = 60 * MINUTO;  // depois disso a marcação deixa de valer
+  const VALE_PEDIDO = 20 * MINUTO; // a mão levantada baixa sozinha depois disso
   const CORES = ['verde', 'amarelo', 'vermelho'];
   const SIGNIFICADO = { nada: 'Sem relato', verde: 'Fluindo', amarelo: 'Lento', vermelho: 'Parado' };
   const MODOS = { carro: 'Carro', moto: 'Moto', pe: 'A pé' };
@@ -58,7 +59,7 @@
 
   /* ---------- Estado ---------- */
 
-  // votos: { k: "sentido/modo/ponto", tipo: 'cor' | 'fila' | 'policia', valor, quem, t }
+  // votos: { k: "sentido/modo/ponto", tipo: 'cor' | 'fila' | 'policia' | 'pedido', valor, quem, t }
   let dados = { votos: [], travessias: [], emCurso: null };
   let vista = { sentido: 'foz', modo: 'carro' };
   let desfeitos = [];
@@ -176,6 +177,16 @@
     return { fase: 'forte', cor: c.cor, n: c.n, t: c.t, ultimo, contagem, outra: outra && outra.n / total >= 1 / 3 ? outra.cor : null };
   }
 
+  /* Pedidos de atualização: uma mão levantada por aparelho em cada sentido e modo (k = "sentido/modo/pedido").
+     A mão baixa quando alguém marca o trânsito de qualquer luz daquela tela, ou depois de VALE_PEDIDO. */
+  const respostaA = pedido => {
+    const tela = pedido.k.slice(0, -'pedido'.length);
+    return dados.votos.filter(v => v.tipo === 'cor' && v.k.startsWith(tela) && v.t > pedido.t && v.t <= agora()).sort((a, b) => b.t - a.t)[0];
+  };
+  const pedidos = (onde = vista) => doTipo('pedido', 'pedido', onde).filter(v => v.valor && agora() - v.t < VALE_PEDIDO && !respostaA(v));
+  const meuPedido = (onde = vista) => pedidos(onde).find(v => v.quem === 'eu');
+  const TELAS = ['foz', 'cde'].flatMap(sentido => Object.keys(MODOS).map(modo => ({ sentido, modo })));
+  const nomeTela = v => `${nomeSentido(v.sentido)}, ${MODOS[v.modo].toLowerCase()}`;
 
   // Toda alteração passa por aqui, para que sempre possa ser desfeita.
   function alterar(texto, mudar) {
@@ -224,6 +235,8 @@
     fila: { nome: 'Fila', notas: [[0, .09, 1568], [.17, .09, 1568], [.34, .09, 1568]], exemplo: 'Atenção! Fila de 1 hora no acesso.' },
     lento: { nome: 'Trânsito lento', notas: [[0, .12, 1319], [.24, .12, 1319]], exemplo: 'Trânsito lento na ponte.' },
     liberou: { nome: 'Trânsito liberou', notas: [[0, .09, 1319], [.13, .16, 1976]], exemplo: 'Trânsito liberado na ponte.' },
+    resposta: { nome: 'Responderam seu pedido', notas: [[0, .09, 1319], [.12, .09, 1568], [.24, .16, 1976]], exemplo: 'Responderam seu pedido. Trânsito lento na ponte.' },
+    pedido: { nome: 'Pedido de atualização', notas: [[0, .12, 988], [.16, .18, 1319]], volume: .7, exemplo: 'Estão pedindo atualização. De Ciudad del Este para Foz, carro.' },
     marcar: { nome: 'Sua marcação', notas: [[0, .05, 1568]], volume: .4 },
     desfazer: { nome: 'Desfazer', notas: [[0, .05, 1319], [.08, .07, 988]], volume: .4 },
   };
@@ -295,6 +308,33 @@
     });
   }
 
+  // Avisa quem está com o app aberto, em qualquer tela, que alguém levantou a mão; e quem pediu, que chegou resposta.
+  const DESCANSO_PEDIDO = 5 * MINUTO; // novas mãos na mesma tela só aumentam o número, sem tocar de novo
+  let pedidosVistos = null;
+  function novidadesPedidos(deOutros) {
+    const antes = pedidosVistos;
+    pedidosVistos = TELAS.map(onde => ({ meu: meuPedido(onde), n: pedidos(onde).length }));
+    if (!antes) return [];
+    return TELAS.flatMap((onde, i) => {
+      const [a, d] = [antes[i], pedidosVistos[i]];
+      if (a.meu && !d.meu) {
+        const r = respostaA(a.meu);
+        if (r && r.quem !== 'eu' && deOutros) {
+          const ponto = r.k.split('/')[2];
+          const daqui = onde.sentido === vista.sentido && onde.modo === vista.modo;
+          return [{ som: 'resposta', daqui, texto: `Responderam seu pedido${daqui ? '' : ` (${nomeTela(onde)})`}. Trânsito ${{ verde: 'liberado', amarelo: 'lento', vermelho: 'parado' }[r.valor]} ${LUGAR[ponto]}` }];
+        }
+        if (!r && agora() - a.meu.t >= VALE_PEDIDO) avisar('Ninguém respondeu seu pedido. Se quiser, peça de novo.', false);
+        return [];
+      }
+      const id = `pedido|${chave('', onde)}`;
+      if (!deOutros || a.n || !d.n || d.meu || Date.now() - (ultimoAlerta[id] || -Infinity) < DESCANSO_PEDIDO) return [];
+      ultimoAlerta[id] = Date.now();
+      return [{ som: 'pedido', texto: `Estão pedindo atualização: ${nomeTela(onde)}`,
+        fala: `Estão pedindo atualização. De ${onde.sentido === 'foz' ? 'Ciudad del Este para Foz' : 'Foz para Ciudad del Este'}, ${MODOS[onde.modo].toLowerCase()}` }];
+    });
+  }
+
   // Compara a tela com a última conferida. Só há alerta quando a mudança veio de outra pessoa.
   let visto = null;
   const ultimoAlerta = {};
@@ -305,10 +345,11 @@
     }]));
     const antes = visto?.tela === tela ? visto.luzes : null;
     visto = { tela, luzes };
-    if (!deOutros || !antes) return;
+    const dosPedidos = novidadesPedidos(deOutros);
+    if (!deOutros || (!antes && !dosPedidos.length)) return;
 
     const ordemFila = v => FILAS.findIndex(f => f[1] === v);
-    const novos = pontos().flatMap(p => {
+    const novos = !antes ? [] : pontos().flatMap(p => {
       const a = antes[p.id];
       const d = luzes[p.id];
       const lista = [];
@@ -321,15 +362,21 @@
       if (ordemFila(d.fila) > ordemFila(a.fila)) lista.push(['fila', `Fila de ${FILAS[ordemFila(d.fila)][0].replace('min', 'minutos')}`]);
       return lista.map(([som, texto]) => ({ som, texto: `${texto} ${LUGAR[p.id]}`, id: `${chave(p.id)}|${texto}` }));
     }).filter(n => Date.now() - (ultimoAlerta[n.id] || 0) > DESCANSO_ALERTA);
+    novos.forEach(n => { ultimoAlerta[n.id] = Date.now(); });
+    // A resposta ao meu pedido já diz como está o trânsito: não repete a mesma frase.
+    const respondido = dosPedidos.find(n => n.som === 'resposta' && n.daqui);
+    if (respondido) novos.splice(0, novos.length, ...novos.filter(n => !respondido.texto.endsWith(n.texto)));
+    novos.push(...dosPedidos);
     if (!novos.length) return;
 
-    novos.forEach(n => { ultimoAlerta[n.id] = Date.now(); });
     // Várias mudanças juntas: um som só, o mais importante (a ordem é a de SONS).
     const ordem = Object.keys(SONS);
     novos.sort((a, b) => ordem.indexOf(a.som) - ordem.indexOf(b.som));
-    const texto = novos.filter((n, i) => i < 2 || n.som === 'policia').map(n => n.texto).join('. ');
+    const ditos = novos.filter((n, i) => i < 2 || ['policia', 'resposta'].includes(n.som))
+      .sort((a, b) => (b.som === 'resposta') - (a.som === 'resposta')); // quem pediu ouve primeiro que responderam
     const grave = ['parou', 'policia', 'fila'].includes(novos[0].som);
-    tocar(novos[0].som, `${grave ? 'Atenção! ' : ''}${texto}.`);
+    const texto = ditos.map(n => n.texto).join('. ');
+    tocar(novos[0].som, `${grave ? 'Atenção! ' : ''}${ditos.map(n => n.fala || n.texto).join('. ')}.`);
     // Não tira da tela o "Desfazer" de quem acabou de marcar.
     if ($('aviso').hidden || $('desfazer').hidden) avisar(texto, false);
   }
@@ -349,7 +396,7 @@
 
   function folhaSons() {
     abrir('Sons de alerta',
-      el('p', { textContent: 'Tocam quando outra pessoa muda algo na tela que você está vendo, com o app aberto e a tela acesa.' }),
+      el('p', { textContent: 'Tocam quando outra pessoa muda algo na tela que você está vendo ou pede atualização, com o app aberto e a tela acesa.' }),
       escolha([[true, 'Bipes e voz'], [false, 'Só bipes']], comVoz, v => {
         comVoz = v;
         calar();
@@ -493,8 +540,30 @@
         (policia ? ', polícia no local' : '') + '. Tocar para ver e marcar');
     });
     if (COMPARTILHA) $('teste').textContent = ligado ? 'Ao vivo' : ligado === null ? 'Conectando…' : 'Sem conexão';
+    desenharPedido();
     desenharVeiculos();
     if ($('folha').open) folhaViva?.();
+  }
+
+  // Um lugar só, no rodapé: pedir, ver que o meu pedido está ativo ou responder a quem pediu.
+  function desenharPedido() {
+    const n = pedidos().length;
+    const meu = Boolean(meuPedido());
+    const b = $('pedir');
+    b.dataset.estado = meu ? 'meu' : n ? 'outros' : 'livre';
+    $('pedir-texto').textContent = meu ? `Você pediu${n > 1 ? ` com mais ${n - 1}` : ''}, até ${hora(meuPedido().t + VALE_PEDIDO)}`
+      : n ? `${n} ${n === 1 ? 'pede' : 'pedem'} atualização` : 'Pedir atualização';
+    // Bolinha nos botões de sentido e modo: há pedido em outra tela.
+    const ha = onde => pedidos(onde).some(v => v.quem !== 'eu');
+    const outro = vista.sentido === 'foz' ? 'cde' : 'foz';
+    const noOutro = Object.keys(MODOS).some(modo => ha({ sentido: outro, modo }));
+    $('sentido').classList.toggle('com-pedido', noOutro);
+    if (noOutro) $('sentido').setAttribute('aria-label', `${$('sentido').getAttribute('aria-label')}. Há pedido de atualização no outro sentido`);
+    document.querySelectorAll('[data-modo]').forEach(m => {
+      const tem = m.dataset.modo !== vista.modo && ha({ ...vista, modo: m.dataset.modo });
+      m.classList.toggle('com-pedido', tem);
+      m.setAttribute('aria-label', MODOS[m.dataset.modo] + (tem ? ', há pedido de atualização' : ''));
+    });
   }
 
   /* ---------- Veículos ---------- */
@@ -611,7 +680,8 @@
   };
 
   function marcar(p, cor) {
-    alterar(`${p.nome}: ${SIGNIFICADO[cor].toLowerCase()}. Vale até ${hora(agora() + VALE)}`, () => {
+    const esperando = pedidos().filter(v => v.quem !== 'eu').length;
+    alterar(`${p.nome}: ${SIGNIFICADO[cor].toLowerCase()}. ${esperando ? `Você respondeu a ${pessoas(esperando)}` : `Vale até ${hora(agora() + VALE)}`}`, () => {
       votar(p.id, 'cor', cor);
       // Quem diz que está fluindo retira a fila que tinha marcado ali.
       if (cor === 'verde') dados.votos = dados.votos.filter(v => !(v.quem === 'eu' && v.tipo === 'fila' && v.k === chave(p.id)));
@@ -696,6 +766,52 @@
     abrir(p.nome, ...partes);
     $('folha').classList.add('compacta');
     folhaViva = () => folhaLuz(p, true);
+  }
+
+  function pedir() {
+    alterar(`Pedido feito. Vale até ${hora(agora() + VALE_PEDIDO)} ou até alguém marcar`, () => votar('pedido', 'pedido', 'sim'));
+  }
+  function tocarPedido() {
+    if (meuPedido()) folhaMeuPedido();
+    else if (pedidos().length) folhaResponder(pedidos()[0].t);
+    else pedir();
+  }
+
+  function folhaMeuPedido() {
+    const n = pedidos().length;
+    abrir('Seu pedido está ativo',
+      el('p', { textContent: `${nomeTela(vista)}. ${n > 1 ? `${n} pessoas esperando, com você` : 'Só você pediu até agora'}. Quem está com o app aberto vê o pedido, e você recebe um aviso quando alguém marcar.` }),
+      botao('Cancelar meu pedido', 'cheia', () => {
+        fechar();
+        alterar('Pedido cancelado', () => { dados.votos = dados.votos.filter(v => !(v.quem === 'eu' && v.k === chave('pedido'))); });
+      }));
+    $('folha').classList.add('compacta');
+  }
+
+  // Resposta com um toque. Aqui tocar sempre marca de novo: "continua lento" também é resposta.
+  function folhaResponder(desde, quantos = pedidos().length) {
+    const refazer = acao => () => {
+      const lugar = [...$('folha-corpo').querySelectorAll('button')].indexOf(document.activeElement);
+      mudouNoCartao = true;
+      acao();
+      folhaResponder(desde, quantos);
+      if (lugar >= 0) [...$('folha-corpo').querySelectorAll('button')][lugar]?.focus({ preventScroll: true });
+    };
+    const linhas = pontos().map(p => {
+      const minha = doTipo(p.id, 'cor').find(v => v.quem === 'eu' && v.t > desde)?.valor;
+      return el('div', { className: 'resposta' }, el('b', { textContent: p.nome }), ...['vermelho', 'amarelo', 'verde'].map(cor => {
+        const b = botao(SIGNIFICADO[cor], '', refazer(() => marcar(p, cor)));
+        b.dataset.cor = cor;
+        b.setAttribute('aria-pressed', minha === cor);
+        b.setAttribute('aria-label', `${p.nome}: ${SIGNIFICADO[cor].toLowerCase()}`);
+        return b;
+      }));
+    });
+    const fim = el('div', { className: 'fim' }, mudouNoCartao ? botao('Pronto', 'principal', fechar)
+      : botao('Também quero saber', 'apagar', () => { fechar(); pedir(); }));
+    abrir(`${pessoas(quantos)} ${quantos === 1 ? 'pede' : 'pedem'} atualização`,
+      el('p', { className: 'relato', textContent: `${nomeTela(vista)}. Está vendo a ponte? Toque em como está agora.` }), ...linhas, fim);
+    $('folha').classList.add('compacta');
   }
 
   function folhaFila() {
@@ -812,7 +928,8 @@
       linha(bola('vermelho'), 'Cor forte', `Alguém marcou nos últimos ${FORTE / MINUTO} minutos.`),
       linha(fraca, 'Cor fraca', `Marcado há mais de ${FORTE / MINUTO} minutos. Pode já ter mudado.`),
       linha(bola('nada'), 'Cinza', 'Ninguém marcou na última hora.')),
-    el('p', { textContent: 'O anel em volta da luz vai se esvaziando até a marcação sumir. Uma segunda luz pequena no canto avisa que há opiniões diferentes.' }));
+    el('p', { textContent: 'O anel em volta da luz vai se esvaziando até a marcação sumir. Uma segunda luz pequena no canto avisa que há opiniões diferentes.' }),
+    el('p', { textContent: `A mão embaixo do mapa pede atualização a quem está com o app aberto. O pedido vale ${VALE_PEDIDO / MINUTO} minutos ou até alguém marcar. Uma bolinha lilás no sentido, na moto, no carro ou no a pé mostra que há pedido ali.` }));
   }
 
   // Com uma travessia esquecida, a entrada na fila já é conhecida; sem ela, conta de agora para trás.
@@ -911,9 +1028,21 @@
     desenhar();
     avisar(`Faz de conta que são ${hora(agora())}`, false);
   };
+  // Como se tivesse chegado do servidor: com aviso e som.
+  const deFora = mudar => () => {
+    fechar();
+    verificarAlertas(false);
+    mudar();
+    salvar();
+    verificarAlertas(true);
+    desenhar();
+  };
+  const pedemAqui = n => { for (let i = 0; i < n; i++) votar('pedido', 'pedido', 'sim', `teste-${Date.now()}-${++ficticios}`); };
   function folhaTeste() {
     abrir('Testar', el('p', { textContent: `No app são ${hora(agora())}. As marcações ficam só neste aparelho; as outras pessoas são inventadas.` }),
       el('div', { className: 'lista' },
+        botao('3 pessoas pedem atualização', '', deFora(() => pedemAqui(3))),
+        botao('Alguém responde: lento na ponte', '', deFora(() => gente('amarelo', [0]))),
         botao('Passar 35 minutos', '', () => adiantar(35)),
         botao('Passar 3 horas', '', () => adiantar(180)),
         botao('3 pessoas marcam a ponte: fluindo', '', () => { fechar(); alterar('3 pessoas marcaram: fluindo', () => gente('verde', [0, 0, 0])); }),
@@ -966,6 +1095,7 @@
   document.querySelectorAll('[data-modo]').forEach(b => b.addEventListener('click', () => { vista.modo = b.dataset.modo; salvar(); desenhar(); }));
   $('fila').addEventListener('click', folhaFila);
   $('policia').addEventListener('click', folhaPolicia);
+  $('pedir').addEventListener('click', tocarPedido);
   $('menu').addEventListener('click', folhaMenu);
   $('desfazer').addEventListener('click', desfazer);
   $('som').addEventListener('click', trocarSom);

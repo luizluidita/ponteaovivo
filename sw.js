@@ -1,5 +1,5 @@
 // Rede primeiro, para receber versões novas; o cache entra quando não há internet ou ela não responde.
-const CACHE = 'ponte-ao-vivo-v8';
+const CACHE = 'ponte-ao-vivo-v9';
 const ESPERA = 3000;
 const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'manifest.webmanifest', 'icones/marca.svg', 'icones/icone.svg', 'icones/icone-192.png'];
 

@@ -190,3 +190,21 @@ dialog .mensagem { white-space: pre-line; background: #f0f5f5; border-radius: 14
 h1 { overflow: hidden; text-overflow: ellipsis; }
 .lista button { white-space: normal; text-align: left; }
 .resumo b { width: auto; min-width: 46px; }
+
+/* ---------- Pedido de atualização ---------- */
+:root { --pedido: #cdb9ff; }
+footer { gap: 8px; }
+#pedir { min-height: 44px; padding: 0 12px; font-size: 14px; border-radius: 12px; }
+#pedir-texto { overflow: hidden; text-overflow: ellipsis; }
+#pedir svg { width: 20px; height: 20px; color: var(--pedido); }
+#pedir[data-estado=meu] { border-color: var(--pedido); }
+#pedir[data-estado=outros] { background: var(--pedido); border-color: var(--pedido); color: var(--escuro); animation: chama 1.6s ease-out infinite; }
+#pedir[data-estado=outros] svg { color: inherit; }
+@keyframes chama { from { box-shadow: 0 0 0 0 #cdb9ffb0; } to { box-shadow: 0 0 0 10px transparent; } }
+.com-pedido { position: relative; }
+.com-pedido::after { content: ""; position: absolute; top: 5px; right: 6px; width: 11px; height: 11px; border-radius: 50%; background: var(--pedido); border: 2px solid var(--fundo); }
+.resposta { display: grid; grid-template-columns: 74px repeat(3, 1fr); gap: 6px; align-items: center; margin-top: 6px; font-size: 13.5px; }
+.resposta button { min-height: 44px; padding: 0 2px; font-size: 13.5px; border-radius: 12px; border: 3px solid transparent; color: var(--escuro); background: var(--o); }
+.resposta button[aria-pressed=true] { border-color: #10373c; } .resposta button[aria-pressed=true]::before { content: "✓"; margin-right: -4px; }
+.resposta [data-cor=vermelho] { --o: var(--vermelho); } .resposta [data-cor=amarelo] { --o: var(--amarelo); } .resposta [data-cor=verde] { --o: var(--verde); }
+@media (prefers-reduced-motion: reduce) { #pedir[data-estado=outros] { animation: none; } }
