@@ -164,3 +164,14 @@ dialog .ainda { width: 100%; min-height: 58px; font-size: 17px; }
 .luz { width: max-content; }
 @container (max-height: 460px) { .luz[data-ponto=esquerda], .luz[data-ponto=direita] { top: 19%; } .luz[data-ponto=ponte] { top: 52%; } }
 #aviso { min-height: 48px; }
+
+/* ---------- Alerta de polícia ---------- */
+/* Giroflex: vermelho e azul, um de cada vez. Uma volta por segundo, para não incomodar a vista. */
+.luz .selo.p { top: -15px; right: 34px; width: 38px; height: 38px; padding: 0; border-radius: 50%; background: #fff; border: 3px solid currentColor; color: #e3202f; animation: giroflex 1s steps(1) infinite, alerta 1s ease-out infinite; }
+.luz .selo.p svg { position: relative; width: 27px; height: 27px; stroke-width: 2.4; }
+#policia .sirene { width: 26px; height: 26px; padding: 1px; border-radius: 7px; background: #fff; color: #e3202f; }
+.pausado .luz .selo.p { animation-play-state: running !important; } /* parar os carros não apaga o alerta */
+@keyframes giroflex { 50% { color: #1557ff; } }
+@keyframes alerta { from { box-shadow: 0 0 0 0 currentColor; } to { box-shadow: 0 0 0 16px transparent; } }
+@container (max-height: 380px) { .luz .selo.p { top: -11px; right: 26px; width: 32px; height: 32px; } .luz .selo.p svg { width: 22px; height: 22px; } }
+@media (prefers-reduced-motion: reduce) { .luz .selo.p { animation: none; box-shadow: 0 0 0 5px #e3202f80; } }

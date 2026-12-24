@@ -423,7 +423,7 @@
       b.style.setProperty('--resta', s.t === undefined ? '0%' : `${Math.round((1 - (agora() - s.t) / VALE) * 100)}%`);
       const cor = el('span', { className: 'cor' }, icone('i-' + s.cor));
       if (fila) cor.append(el('span', { className: 'selo f', textContent: fila.valor }));
-      if (policia) cor.append(el('span', { className: 'selo p' }, icone('i-policia')));
+      if (policia) cor.append(el('span', { className: 'selo p' }, icone('i-sirene')));
       if (s.outra) {
         const o = el('span', { className: 'outra' }, icone('i-' + s.outra));
         o.style.setProperty('--o', `var(--${s.outra})`);
