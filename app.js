@@ -184,16 +184,36 @@
 
   /* ---------- Sons ---------- */
 
-  // Sons criados aqui mesmo, sem arquivos: cada nota é [início em s, duração em s, frequência em Hz].
+  // Como nos avisadores de radar: bipes curtos e, em seguida, uma voz diz o que aconteceu.
+  // Bipes criados aqui mesmo, sem arquivos: cada nota é [início em s, duração em s, frequência em Hz].
   const SONS = {
-    parou: { nome: 'Trânsito parou', notas: [[0, .15, 988], [.19, .15, 740], [.38, .15, 988], [.57, .3, 740]] },
-    policia: { nome: 'Polícia', notas: [[0, .11, 1175], [.13, .11, 1568], [.38, .11, 1175], [.51, .18, 1568]] },
-    fila: { nome: 'Fila', notas: [[0, .1, 698], [.17, .1, 698], [.34, .22, 698]] },
-    lento: { nome: 'Trânsito lento', notas: [[0, .16, 784], [.2, .28, 622]] },
-    liberou: { nome: 'Trânsito liberou', notas: [[0, .11, 659], [.12, .11, 831], [.24, .34, 988]] },
-    marcar: { nome: 'Sua marcação', notas: [[0, .07, 1319]], volume: .5 },
-    desfazer: { nome: 'Desfazer', notas: [[0, .07, 880], [.08, .1, 587]], volume: .5 },
+    parou: { nome: 'Trânsito parou', notas: [0, .13, .26, .55, .68, .81].map(t => [t, .08, 1760]), exemplo: 'Atenção! Trânsito parado na ponte.' },
+    policia: { nome: 'Polícia', notas: [[0, .1, 1480], [.12, .1, 1976], [.24, .1, 1480], [.36, .1, 1976]], exemplo: 'Atenção! Polícia no acesso.' },
+    fila: { nome: 'Fila', notas: [[0, .09, 1568], [.17, .09, 1568], [.34, .09, 1568]], exemplo: 'Atenção! Fila de 1 hora no acesso.' },
+    lento: { nome: 'Trânsito lento', notas: [[0, .12, 1319], [.24, .12, 1319]], exemplo: 'Trânsito lento na ponte.' },
+    liberou: { nome: 'Trânsito liberou', notas: [[0, .09, 1319], [.13, .16, 1976]], exemplo: 'Trânsito liberado na ponte.' },
+    marcar: { nome: 'Sua marcação', notas: [[0, .05, 1568]], volume: .4 },
+    desfazer: { nome: 'Desfazer', notas: [[0, .05, 1319], [.08, .07, 988]], volume: .4 },
   };
+  const LUGAR = {
+    ponte: 'na ponte', acesso: 'no acesso', esquerda: 'na faixa da esquerda', direita: 'na faixa da direita',
+    faixa: 'na faixa das motos', passarela: 'na passarela',
+  };
+  const CHAVE_VOZ = 'ponte-ao-vivo:voz';
+  let comVoz = true;
+  try { comVoz = localStorage.getItem(CHAVE_VOZ) !== 'nao'; } catch { /* começa com voz */ }
+  let relogioVoz = null;
+  const calar = () => { clearTimeout(relogioVoz); window.speechSynthesis?.cancel(); };
+
+  function falar(frase) {
+    if (!comSom || !comVoz || document.hidden || !window.speechSynthesis) return;
+    const fala = new SpeechSynthesisUtterance(frase);
+    fala.lang = 'pt-BR';
+    const vozes = speechSynthesis.getVoices().filter(v => /^pt/i.test(v.lang));
+    fala.voice = vozes.find(v => /^pt[-_]BR/i.test(v.lang)) || vozes[0] || null;
+    fala.rate = 1.05;
+    speechSynthesis.speak(fala);
+  }
   const CHAVE_SOM = 'ponte-ao-vivo:som';
   const DESCANSO_ALERTA = MINUTO; // o mesmo alerta, na mesma luz, só toca de novo depois disso
   let comSom = true;
@@ -209,20 +229,25 @@
   }
   ['pointerup', 'click', 'keydown'].forEach(e => addEventListener(e, liberarAudio, true));
 
-  function tocar(som) {
+  function tocar(som, frase) {
     if (!comSom || !audio || document.hidden) return;
     const { notas, volume = 1 } = SONS[som];
+    if (frase) {
+      calar();
+      const [inicio, dura] = notas.at(-1);
+      relogioVoz = setTimeout(falar, (inicio + dura) * 1000 + 250, frase); // a voz entra depois dos bipes
+    }
     const agoraAudio = audio.currentTime + .03;
     notas.forEach(([inicio, dura, freq]) => {
       const t = agoraAudio + inicio;
-      [[1, 'triangle', .5], [2, 'sine', .14]].forEach(([vezes, tipo, forca]) => {
+      [[1, 'sine', .42], [1, 'square', .1]].forEach(([vezes, tipo, forca]) => {
         const nota = audio.createOscillator();
         const ganho = audio.createGain();
         nota.type = tipo;
         nota.frequency.value = freq * vezes;
         ganho.gain.setValueAtTime(0, t);
-        ganho.gain.linearRampToValueAtTime(forca * volume, t + .012);
-        ganho.gain.setValueAtTime(forca * volume, t + dura * .6);
+        ganho.gain.linearRampToValueAtTime(forca * volume, t + .006);
+        ganho.gain.setValueAtTime(forca * volume, t + dura * .8);
         ganho.gain.linearRampToValueAtTime(0, t + dura);
         nota.connect(ganho).connect(audio.destination);
         nota.start(t);
@@ -249,13 +274,13 @@
       const d = luzes[p.id];
       const lista = [];
       if (d.cor !== a.cor) {
-        if (d.cor === 'vermelho') lista.push(['parou', `${p.nome}: trânsito parado`]);
-        if (d.cor === 'amarelo') lista.push(['lento', `${p.nome}: trânsito lento`]);
-        if (d.cor === 'verde' && a.cor !== 'nada') lista.push(['liberou', `${p.nome}: trânsito liberado`]);
+        if (d.cor === 'vermelho') lista.push(['parou', 'Trânsito parado']);
+        if (d.cor === 'amarelo') lista.push(['lento', 'Trânsito lento']);
+        if (d.cor === 'verde' && a.cor !== 'nada') lista.push(['liberou', 'Trânsito liberado']);
       }
-      if (d.policia && !a.policia) lista.push(['policia', `${p.nome}: polícia no local`]);
-      if (ordemFila(d.fila) > ordemFila(a.fila)) lista.push(['fila', `${p.nome}: fila de ${d.fila}`, d.fila]);
-      return lista.map(([som, texto, valor = '']) => ({ som, texto, id: `${chave(p.id)}|${som}|${valor}` }));
+      if (d.policia && !a.policia) lista.push(['policia', 'Polícia']);
+      if (ordemFila(d.fila) > ordemFila(a.fila)) lista.push(['fila', `Fila de ${FILAS[ordemFila(d.fila)][0].replace('min', 'minutos')}`]);
+      return lista.map(([som, texto]) => ({ som, texto: `${texto} ${LUGAR[p.id]}`, id: `${chave(p.id)}|${texto}` }));
     }).filter(n => Date.now() - (ultimoAlerta[n.id] || 0) > DESCANSO_ALERTA);
     if (!novos.length) return;
 
@@ -263,9 +288,11 @@
     // Várias mudanças juntas: um som só, o mais importante (a ordem é a de SONS).
     const ordem = Object.keys(SONS);
     novos.sort((a, b) => ordem.indexOf(a.som) - ordem.indexOf(b.som));
-    tocar(novos[0].som);
+    const texto = novos.slice(0, 2).map(n => n.texto).join('. ');
+    const grave = ['parou', 'policia', 'fila'].includes(novos[0].som);
+    tocar(novos[0].som, `${grave ? 'Atenção! ' : ''}${texto}.`);
     // Não tira da tela o "Desfazer" de quem acabou de marcar.
-    if ($('aviso').hidden || $('desfazer').hidden) avisar(novos.slice(0, 2).map(n => n.texto).join('. '), false);
+    if ($('aviso').hidden || $('desfazer').hidden) avisar(texto, false);
   }
 
   function mostrarSom() {
@@ -277,16 +304,22 @@
     comSom = !comSom;
     try { localStorage.setItem(CHAVE_SOM, comSom ? 'sim' : 'nao'); } catch { /* vale só nesta visita */ }
     mostrarSom();
-    if (comSom) { liberarAudio(); tocar('marcar'); } else if (audio) { audio.close(); audio = null; }
+    if (comSom) { liberarAudio(); tocar('marcar'); } else { calar(); audio?.close(); audio = null; }
     avisar(comSom ? 'Sons ligados' : 'Sons desligados', false);
   }
 
   function folhaSons() {
     abrir('Sons de alerta',
-      el('p', { textContent: 'Tocam quando outra pessoa muda algo na tela que você está vendo, com o app aberto e a tela acesa. Toque para ouvir cada um.' }),
+      el('p', { textContent: 'Tocam quando outra pessoa muda algo na tela que você está vendo, com o app aberto e a tela acesa.' }),
+      escolha([[true, 'Bipes e voz'], [false, 'Só bipes']], comVoz, v => {
+        comVoz = v;
+        calar();
+        try { localStorage.setItem(CHAVE_VOZ, v ? 'sim' : 'nao'); } catch { /* vale só nesta visita */ }
+      }),
+      el('h3', { textContent: 'Toque para ouvir' }),
       el('div', { className: 'lista' }, ...Object.entries(SONS).map(([id, s]) => botao(s.nome, '', () => {
         if (!comSom) trocarSom();
-        tocar(id);
+        tocar(id, s.exemplo);
       }))));
   }
 
@@ -835,6 +868,7 @@
   $('fechar').addEventListener('click', fechar);
   $('folha').addEventListener('click', e => { if (e.target === $('folha')) fechar(); });
   $('folha').addEventListener('close', () => clearInterval(relogioFolha));
+  window.speechSynthesis?.getVoices(); // o Android carrega a lista de vozes só depois do primeiro pedido
 
   mostrarPausa();
   mostrarSom();
