@@ -177,6 +177,42 @@
     return { fase: 'forte', cor: c.cor, n: c.n, t: c.t, ultimo, contagem, outra: outra && outra.n / total >= 1 / 3 ? outra.cor : null };
   }
 
+  /* O que aconteceu antes: as marcações das últimas horas, uma por mudança. É passado e nunca muda a cor das luzes. */
+  const HORAS_HISTORICO = 6;
+  const JUNTAS = 10 * MINUTO; // marcações feitas até este tempo da primeira contam como o mesmo momento
+  let historico = null;       // [{ k, tipo, valor, t }]; null: ainda não chegou
+  let historicoFalhou = false;
+
+  // Do mais antigo ao mais novo: { pontos: { id: { cor, fila, policia } }, t }. Vale a última marcação de cada ponto no momento.
+  function momentos(onde = vista) {
+    const lista = [];
+    const teve = new Set(); // pontos com polícia marcada antes: só neles "sem polícia" é notícia
+    (historico || []).filter(v => v.k.startsWith(chave('', onde)) && agora() - v.t < HORAS_HISTORICO * VALE).sort((a, b) => a.t - b.t).forEach(v => {
+      const id = v.k.split('/')[2];
+      if (v.tipo === 'policia') {
+        if (!v.valor && !teve.has(id)) return;
+        if (v.valor) teve.add(id); else teve.delete(id);
+      }
+      if (!lista.length || v.t - lista.at(-1).inicio > JUNTAS) lista.push({ inicio: v.t, pontos: {} });
+      const ponto = lista.at(-1).pontos[id] ||= {};
+      ponto[v.tipo] = { valor: v.valor, t: v.t };
+      if (v.tipo === 'cor' && v.valor === 'verde') delete ponto.fila;
+    });
+    return lista;
+  }
+  // A história em poucos passos: o ponto mais travado de cada momento, juntando os seguidos de mesma cor.
+  function passos() {
+    const lista = [];
+    momentos().forEach(m => {
+      const cores = Object.values(m.pontos).flatMap(p => p.cor || []);
+      if (!cores.length) return;
+      const cor = CORES[Math.max(...cores.map(c => CORES.indexOf(c.valor)))];
+      const t = Math.max(...cores.filter(c => c.valor === cor).map(c => c.t));
+      if (lista.at(-1)?.cor === cor) lista.at(-1).t = t; else lista.push({ cor, t });
+    });
+    return lista;
+  }
+
   /* Pedidos de atualização: uma mão levantada por aparelho em cada sentido e modo (k = "sentido/modo/pedido").
      A mão baixa quando alguém marca o trânsito de qualquer luz daquela tela, ou depois de VALE_PEDIDO. */
   const respostaA = pedido => {
@@ -432,18 +468,20 @@
   let envioAtual = null;     // o envio da última sincronização, para não chegar depois de um mais novo
   let jaRecebeu = false;     // a primeira busca que dá certo só mostra a situação, sem alerta
   let ultimaBusca = 0;
+  let historicoEm = -Infinity; // última busca do histórico
+  let marcasVistas = '';
   let ultimoToque = Date.now();
   let relogioEnvio = null;
   const relogioPendente = () => relogioEnvio !== null;
 
-  async function chamar(funcao, corpo) {
+  async function chamar(funcao, corpo, comAparelho = true) {
     const corte = new AbortController();
     const relogio = setTimeout(() => corte.abort(), 15000);
     try {
       const r = await fetch(`${SERVIDOR.url}/rest/v1/rpc/${funcao}`, {
         method: 'POST',
         headers: { apikey: SERVIDOR.chave, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_aparelho: aparelho, ...corpo }),
+        body: JSON.stringify(comAparelho ? { p_aparelho: aparelho, ...corpo } : corpo),
         signal: corte.signal,
         keepalive: true, // termina o envio mesmo se a pessoa sair do app
       });
@@ -487,6 +525,22 @@
     }));
   }
 
+  // O histórico muda pouco: busca de novo quando alguma marcação mudou ou depois de um minuto.
+  async function buscarHistorico() {
+    const marcas = dados.votos.map(v => `${v.k}${v.tipo}${v.valor}${v.quem}`).sort().join();
+    if (marcas === marcasVistas && Math.abs(Date.now() - historicoEm) < MINUTO) return;
+    try {
+      const lista = await chamar('historico', {}, false);
+      historico = lista.map(v => ({ k: v.k, tipo: v.tipo, valor: v.valor, t: Date.now() - v.ha * 1000 }));
+      historicoFalhou = false;
+      marcasVistas = marcas;
+      historicoEm = Date.now();
+    } catch {
+      historicoFalhou = true;
+    }
+    desenhar();
+  }
+
   async function sincronizar() {
     if (!COMPARTILHA) return;
     if (enviando) { agendarEnvio(); return; }
@@ -507,8 +561,10 @@
       jaRecebeu = true;
       ligado = true;
       atenderAviso();
+      buscarHistorico();
     } catch {
       ligado = false;
+      historicoFalhou = true;
     }
     enviando = false;
     desenhar();
@@ -793,8 +849,21 @@
     });
     if (COMPARTILHA) $('teste').textContent = ligado ? 'Ao vivo' : ligado === null ? 'Conectando…' : 'Sem conexão';
     desenharPedido();
+    desenharAntes();
     desenharVeiculos();
     if ($('folha').open) folhaViva?.();
+  }
+
+  // Uma linha embaixo do mapa: as duas últimas situações. O resto aparece ao tocar.
+  function desenharAntes() {
+    const b = $('antes');
+    b.hidden = !COMPARTILHA;
+    const ultimos = passos().slice(-2);
+    const texto = historico ? `Sem relatos nas últimas ${HORAS_HISTORICO} horas` : historicoFalhou ? 'Histórico indisponível agora' : 'Buscando o histórico…';
+    b.replaceChildren(icone('i-relogio'), ...(ultimos.length
+      ? ultimos.flatMap((p, i) => [...(i ? ['→'] : []), el('span', {}, bola(p.cor), el('b', { textContent: SIGNIFICADO[p.cor] }), hora(p.t))])
+      : [texto]), el('span', { className: 'seta', textContent: '›' }));
+    b.setAttribute('aria-label', `O que aconteceu antes: ${ultimos.length ? ultimos.map(p => `${SIGNIFICADO[p.cor].toLowerCase()} às ${hora(p.t)}`).join(', depois ') : texto}. Tocar para ver tudo`);
   }
 
   // Um lugar só, no rodapé: pedir, ver que o meu pedido está ativo ou responder a quem pediu.
@@ -1041,6 +1110,21 @@
     $('folha').classList.add('compacta');
   }
 
+  // Troca o sentido e o modo sem sair do cartão.
+  function trocaCaminho(refazer) {
+    const ir = novo => { vista = { ...vista, ...novo }; folhaViva = null; salvar(); desenhar(); refazer(); };
+    const troca = botao(nomeSentido(vista.sentido), '', () => ir({ sentido: vista.sentido === 'foz' ? 'cde' : 'foz' }));
+    troca.append(icone('i-troca'));
+    troca.setAttribute('aria-label', `Sentido ${nomeSentido(vista.sentido)}. Tocar para inverter`);
+    return el('div', { className: 'caminho' }, troca, ...Object.keys(MODOS).map(modo => {
+      const b = botao('', '', () => ir({ modo }));
+      b.append(icone('i-' + modo));
+      b.setAttribute('aria-label', MODOS[modo]);
+      b.setAttribute('aria-pressed', modo === vista.modo);
+      return b;
+    }));
+  }
+
   // Resposta com um toque. Aqui tocar sempre marca de novo: "continua lento" também é resposta.
   // quantos = 0: ninguém pediu, é o lembrete de quem está perto; aí a pessoa pode trocar o sentido e o modo.
   function folhaResponder(desde, quantos = pedidos().length) {
@@ -1067,18 +1151,7 @@
       abrir(tituloPedido(quantos),
         el('p', { className: 'relato', textContent: `${nomeTela(vista)}. Está vendo a ponte? Toque em como está agora.` }), ...linhas, fim);
     } else {
-      const ir = novo => { vista = { ...vista, ...novo }; salvar(); desenhar(); folhaResponder(desde, 0); };
-      const troca = botao(nomeSentido(vista.sentido), '', () => ir({ sentido: vista.sentido === 'foz' ? 'cde' : 'foz' }));
-      troca.append(icone('i-troca'));
-      troca.setAttribute('aria-label', `Sentido ${nomeSentido(vista.sentido)}. Tocar para inverter`);
-      const caminho = el('div', { className: 'caminho' }, troca, ...Object.keys(MODOS).map(modo => {
-        const b = botao('', '', () => ir({ modo }));
-        b.append(icone('i-' + modo));
-        b.setAttribute('aria-label', MODOS[modo]);
-        b.setAttribute('aria-pressed', modo === vista.modo);
-        return b;
-      }));
-      abrir('Como está a ponte agora?', el('p', { className: 'relato', textContent: 'Confira o sentido e toque no que está vendo.' }), caminho, ...linhas, fim);
+      abrir('Como está a ponte agora?', el('p', { className: 'relato', textContent: 'Confira o sentido e toque no que está vendo.' }), trocaCaminho(() => folhaResponder(desde, 0)), ...linhas, fim);
     }
     $('folha').classList.add('compacta');
   }
@@ -1166,6 +1239,34 @@
     abrir('Resumo da ponte', el('p', { textContent: 'Mostra o ponto mais travado de cada caminho. Toque para abrir no mapa.' }), ...blocos);
     $('folha').scrollTop = rolagem;
     folhaViva = folhaResumo;
+  }
+
+  function folhaAntes() {
+    const rolagem = folhaViva === folhaAntes ? $('folha').scrollTop : 0;
+    const atual = piorPonto(vista);
+    const linhas = momentos().reverse().flatMap(m => {
+      const daqui = pontos().map(p => ({ nome: p.nome, ...m.pontos[p.id] }));
+      const linha = (desenho, titulo, lista, tipo, extra = '') => lista.length && { t: Math.max(...lista.map(p => p[tipo].t)), e: el('li', {}, el('div', {}, desenho,
+        el('span', {}, el('b', { textContent: titulo }), el('small', { textContent: (lista.length === daqui.length ? 'Em todos os pontos' : lista.map(p => p.nome).join(', ')) + extra })),
+        el('time', { textContent: hora(Math.max(...lista.map(p => p[tipo].t))) }))) };
+      return [
+        linha(icone('i-sirene', 'sirene'), 'Polícia', daqui.filter(p => p.policia?.valor), 'policia'),
+        ...[...CORES].reverse().map(cor => {
+          const lista = daqui.filter(p => p.cor?.valor === cor);
+          const fila = FILAS.map(f => f[1]).filter(f => lista.some(p => p.fila?.valor === f)).at(-1);
+          return linha(bola(cor), SIGNIFICADO[cor], lista, 'cor', fila ? `, fila de ${fila}` : '');
+        }),
+        linha(icone('i-sirene'), 'Sem polícia', daqui.filter(p => p.policia && !p.policia.valor), 'policia'),
+      ].filter(Boolean).sort((a, b) => b.t - a.t).map(l => l.e);
+    });
+    abrir('O que aconteceu antes', trocaCaminho(folhaAntes),
+      el('div', { className: 'agora' }, bola(atual.cor), el('span', {}, el('b', { textContent: 'Agora: ' }),
+        atual.cor === 'nada' ? 'sem relato na última hora' : `${SIGNIFICADO[atual.cor].toLowerCase()}${atual.fila ? `, fila de ${atual.fila}` : ''}, ${idade(atual.t)}`)),
+      el('h3', { textContent: `Últimas ${HORAS_HISTORICO} horas` }),
+      linhas.length ? el('ul', { className: 'historico passado' }, ...linhas)
+        : el('p', { textContent: historico ? 'Ninguém marcou este caminho nesse tempo.' : 'Não foi possível buscar o histórico agora. Confira a internet.' }));
+    $('folha').scrollTop = rolagem;
+    folhaViva = folhaAntes;
   }
 
   function folhaCameras() {
@@ -1367,6 +1468,7 @@
   $('policia').addEventListener('click', folhaPolicia);
   $('pedir').addEventListener('click', tocarPedido);
   $('sino').addEventListener('click', () => folhaAvisos());
+  $('antes').addEventListener('click', folhaAntes);
   $('menu').addEventListener('click', folhaMenu);
   $('desfazer').addEventListener('click', desfazer);
   $('som').addEventListener('click', trocarSom);
