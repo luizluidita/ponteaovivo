@@ -18,7 +18,7 @@ const LUGAR: Record<string, string> = {
 };
 
 type Vapid = { publicKey: string; privateKey: string };
-type Aviso = { tipo: string; endpoint: string; p256dh: string; auth: string; tela?: string; ponto?: string; cor?: string; n?: number };
+type Aviso = { tipo: string; endpoint: string; p256dh: string; auth: string; tela?: string; ponto?: string; cor?: string; n?: number; titulo?: string; corpo?: string };
 
 async function rpc(nome: string, corpo = {}) {
   const r = await fetch(`${BANCO}/rest/v1/rpc/${nome}`, {
@@ -39,6 +39,7 @@ async function chaves() {
 function mensagem(a: Aviso) {
   if (a.tipo === 'ligado') return { tipo: a.tipo, tag: a.tipo, titulo: 'Avisos ligados', corpo: 'É assim que os pedidos e as respostas vão chegar.' };
   if (a.tipo === 'teste') return { tipo: a.tipo, tag: a.tipo, titulo: 'Aviso de teste', corpo: 'Deu certo! As notificações chegam com o app fechado.' };
+  if (a.tipo === 'avulso') return { tipo: 'teste', tag: a.titulo, titulo: a.titulo, corpo: a.corpo };
   const [sentido, modo] = a.tela!.split('/');
   const onde = `${sentido === 'foz' ? 'CDE → Foz' : 'Foz → CDE'}, ${MODOS[modo]}`;
   const comum = { tela: a.tela, tipo: a.tipo, tag: `${a.tipo}/${a.tela}` };
@@ -84,7 +85,7 @@ Deno.serve(async req => {
     if (req.headers.get('x-senha') !== senha) return new Response(null, { status: 403 });
 
     const testes: Aviso[] = await rpc('testes_pendentes');
-    const avisos: Aviso[] = await rpc('avisos_pendentes');
+    const avisos: Aviso[] = [...await rpc('avisos_pendentes'), ...await rpc('avulsos_pendentes')];
     // O envio segue depois da resposta: o banco não fica esperando.
     EdgeRuntime.waitUntil(Promise.all([
       enviar(avisos, vapid),
