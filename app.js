@@ -547,14 +547,25 @@
   };
 
   function marcar(p, cor) {
-    fechar();
     alterar(`${p.nome}: ${SIGNIFICADO[cor].toLowerCase()}. Vale até ${hora(agora() + VALE)}`, () => {
       votar(p.id, 'cor', cor);
       // Quem diz que está fluindo retira a fila que tinha marcado ali.
       if (cor === 'verde') dados.votos = dados.votos.filter(v => !(v.quem === 'eu' && v.tipo === 'fila' && v.k === chave(p.id)));
     });
   }
+  function marcarFila(p, fila) {
+    alterar(`${p.nome}: fila de ${fila}. Vale até ${hora(agora() + VALE)}`, () => {
+      votar(p.id, 'fila', fila);
+      votar(p.id, 'cor', fila === '30m' ? 'amarelo' : 'vermelho');
+    });
+  }
+  function marcarPolicia(p) {
+    const policia = !ultimoValido(p.id, 'policia');
+    alterar(policia ? `${p.nome}: polícia no local` : `${p.nome}: sem polícia`, () => votar(p.id, 'policia', policia));
+  }
 
+  // O cartão da luz faz tudo e continua aberto, para marcar mais de uma coisa (parado e polícia, por exemplo).
+  let mudouNoCartao = false;
   function folhaLuz(p) {
     const s = situacao(p.id);
     const viva = s.fase !== 'nada';
@@ -578,19 +589,34 @@
       })));
     }
 
-    if (viva) partes.push(botao(`Ainda está ${SIGNIFICADO[s.cor].toLowerCase()}`, 'ainda principal', () => marcar(p, s.cor)));
-    partes.push(el('h3', { textContent: viva ? 'Mudou? Como está agora:' : 'Como está agora?' }),
-      el('div', { className: 'trio' }, ...CORES.filter(c => c !== s.cor).map(c => {
-        const b = botao('', '', () => marcar(p, c));
-        b.append(bola(c), SIGNIFICADO[c]);
-        return b;
-      })));
-
     const minha = doTipo(p.id, 'cor').find(v => v.quem === 'eu' && agora() - v.t < VALE);
-    if (minha) partes.push(botao(`Apagar minha marcação (${SIGNIFICADO[minha.valor].toLowerCase()})`, 'minha', () => {
-      fechar();
+    const policia = ultimoValido(p.id, 'policia');
+    const fila = filaVisivel(p.id)?.valor;
+    const fazer = acao => () => { acao(); mudouNoCartao = true; folhaLuz(p); };
+    const opcao = (cor, desenho, nome, detalhe, marcada, acao) => {
+      const b = botao('', '', fazer(acao));
+      b.dataset.cor = cor;
+      b.setAttribute('aria-pressed', marcada);
+      const texto = el('span', {}, el('b', { textContent: nome }));
+      if (detalhe) texto.append(el('small', { textContent: detalhe }));
+      b.append(desenho, texto);
+      return b;
+    };
+    const situar = c => opcao(c, icone('i-' + c), SIGNIFICADO[c],
+      minha?.valor === c ? '✓ você marcou' : s.cor === c ? 'ainda está?' : '', minha?.valor === c, () => marcar(p, c));
+    partes.push(el('h3', { textContent: 'O que está acontecendo aí?' }),
+      el('div', { className: 'operacoes' },
+        situar('vermelho'),
+        opcao('policia', icone('i-sirene'), 'Polícia', policia ? '✓ toque para tirar' : '', Boolean(policia), () => marcarPolicia(p)),
+        situar('amarelo'), situar('verde')),
+      el('h3', { textContent: 'Tempo de fila' }));
+    const filas = escolha(FILAS.map(([, curto]) => [curto, curto]), fila, v => fazer(() => marcarFila(p, v))());
+    filas.classList.add('filas');
+    partes.push(filas);
+    if (mudouNoCartao) partes.push(botao('Pronto', 'cheia principal pronto', fechar));
+    if (minha) partes.push(botao(`Apagar minha marcação (${SIGNIFICADO[minha.valor].toLowerCase()})`, 'minha', fazer(() => {
       alterar(`${p.nome}: sua marcação foi apagada`, () => { dados.votos = dados.votos.filter(v => v !== minha); });
-    }));
+    })));
     abrir(p.nome, ...partes);
   }
 
@@ -601,10 +627,7 @@
       const atual = ultimoValido(ponto.id, 'fila')?.valor;
       const caixa = escolha(FILAS.map(([nome, curto]) => [curto, nome]), atual, fila => {
         fechar();
-        alterar(`${ponto.nome}: fila de ${fila}. Vale até ${hora(agora() + VALE)}`, () => {
-          votar(ponto.id, 'fila', fila);
-          votar(ponto.id, 'cor', fila === '30m' ? 'amarelo' : 'vermelho');
-        });
+        marcarFila(ponto, fila);
       });
       tempos.replaceChildren(caixa);
       if (atual) tempos.append(botao('Tirar a fila daqui', 'cheia', () => {
@@ -625,9 +648,8 @@
     abrir('Polícia', el('p', { textContent: 'Marque só a fiscalização na ponte ou na aduana que deixa a fila mais lenta. Não use para avisar de blitz.' }),
       el('p', { textContent: 'Toque no local para marcar. Toque de novo para tirar.' }),
       escolha(pontos().map(p => [p, p.nome + (ultimoValido(p.id, 'policia') ? ' ✓' : '')]), null, p => {
-        const policia = !ultimoValido(p.id, 'policia');
         fechar();
-        alterar(policia ? `${p.nome}: polícia no local` : `${p.nome}: sem polícia`, () => votar(p.id, 'policia', policia));
+        marcarPolicia(p);
       }));
   }
 
@@ -867,7 +889,12 @@
   $('teste').addEventListener('click', COMPARTILHA ? folhaConexao : folhaTeste);
   $('fechar').addEventListener('click', fechar);
   $('folha').addEventListener('click', e => { if (e.target === $('folha')) fechar(); });
-  $('folha').addEventListener('close', () => clearInterval(relogioFolha));
+  $('folha').addEventListener('close', () => {
+    clearInterval(relogioFolha);
+    // O aviso com "Desfazer" ficou atrás do cartão: mostra de novo.
+    if (mudouNoCartao && desfeitos.length) avisar(desfeitos.at(-1).texto, true);
+    mudouNoCartao = false;
+  });
   window.speechSynthesis?.getVoices(); // o Android carrega a lista de vozes só depois do primeiro pedido
 
   mostrarPausa();
