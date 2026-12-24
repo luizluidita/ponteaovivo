@@ -565,6 +565,14 @@
     alterar(policia ? `${p.nome}: polícia no local` : `${p.nome}: sem polícia`, () => votar(p.id, 'policia', policia));
   }
 
+  // Tira só o que é meu nesta luz; o que os outros marcaram continua.
+  function tirar(p, tipos, texto) {
+    const k = chave(p.id);
+    alterar(`${p.nome}: ${texto}`, () => {
+      dados.votos = dados.votos.filter(v => !(v.quem === 'eu' && v.k === k && v.valor && tipos.includes(v.tipo)));
+    });
+  }
+
   // O cartão da luz faz tudo e continua aberto, para marcar mais de uma coisa (parado e polícia, por exemplo).
   let mudouNoCartao = false;
   function folhaLuz(p) {
@@ -574,33 +582,34 @@
     if (s.contagem.length > 1) relato = s.contagem.map(c => `${c.n} ${SIGNIFICADO[c.cor].toLowerCase()}`).join(', ');
     else if (s.fase !== 'nada') relato = `${SIGNIFICADO[s.cor]}, ${idade(s.t)}, ${pessoas(s.n)}` + (s.fase === 'fraca' ? ' (pode ter mudado)' : '');
     else if (s.ultimo) relato = `Sem relato agora. Último: ${SIGNIFICADO[s.ultimo.valor].toLowerCase()}, ${quando(s.ultimo.t)}`;
+    const filaNaLuz = filaVisivel(p.id)?.valor;
+    if (filaNaLuz) relato += `, fila de ${filaNaLuz}`;
     const partes = [el('p', { className: 'relato', textContent: relato })];
 
-    const minha = doTipo(p.id, 'cor').find(v => v.quem === 'eu' && agora() - v.t < VALE);
+    // As opções acesas são as minhas: tocar de novo em uma delas tira a marcação.
+    const minha = tipo => doTipo(p.id, tipo).find(v => v.quem === 'eu' && v.valor && agora() - v.t < VALE)?.valor;
+    const [cor, fila] = [minha('cor'), minha('fila')];
     const policia = ultimoValido(p.id, 'policia');
-    const fila = filaVisivel(p.id)?.valor;
     const fazer = acao => () => { acao(); mudouNoCartao = true; folhaLuz(p); };
-    const opcao = (cor, desenho, nome, marcada, acao) => {
+    const opcao = (tom, desenho, nome, marcada, acao) => {
       const b = botao('', '', fazer(acao));
-      b.dataset.cor = cor;
+      b.dataset.cor = tom;
       b.setAttribute('aria-pressed', marcada);
       b.append(el('span', { className: 'disco' }, desenho), nome);
       return b;
     };
-    const situar = c => opcao(c, icone('i-' + c), SIGNIFICADO[c], minha?.valor === c, () => marcar(p, c));
-    const filas = escolha(FILAS.map(([, curto]) => [curto, curto]), fila, v => fazer(() => marcarFila(p, v))());
+    const situar = c => opcao(c, icone('i-' + c), SIGNIFICADO[c], cor === c,
+      () => (cor === c ? tirar(p, ['cor', 'fila'], 'sua marcação foi tirada') : marcar(p, c))); // a fila sozinha ficaria numa luz sem relato
+    const filas = escolha(FILAS.map(([, curto]) => [curto, curto]), fila, v => fazer(() => (fila === v ? tirar(p, ['fila'], 'sua fila foi tirada') : marcarFila(p, v)))());
     filas.classList.add('filas');
     filas.prepend(el('span', { textContent: 'Fila' }));
     partes.push(el('div', { className: 'operacoes' },
       situar('vermelho'), opcao('policia', icone('i-sirene'), 'Polícia', Boolean(policia), () => marcarPolicia(p)), situar('amarelo'), situar('verde')), filas);
-    if (mudouNoCartao || minha) {
+    const tenho = cor || fila || minha('policia');
+    if (tenho) partes.push(el('p', { className: 'dica', textContent: 'Marcou sem querer? Toque de novo para tirar.' }));
+    if (mudouNoCartao || tenho) {
       const fim = el('div', { className: 'fim' });
-      if (minha) fim.append(botao('Apagar minha marcação', 'apagar', fazer(() => {
-        alterar(`${p.nome}: sua marcação foi apagada`, () => {
-          // A fila vai junto: sozinha, ela ficaria numa luz sem relato.
-          dados.votos = dados.votos.filter(v => v !== minha && !(v.quem === 'eu' && v.tipo === 'fila' && v.k === minha.k));
-        });
-      })));
+      if (tenho) fim.append(botao('Tirar tudo que marquei', 'apagar', fazer(() => tirar(p, ['cor', 'fila', 'policia'], 'suas marcações foram tiradas'))));
       if (mudouNoCartao) fim.append(botao('Pronto', 'principal', fechar));
       partes.push(fim);
     }

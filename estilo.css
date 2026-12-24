@@ -181,5 +181,6 @@ dialog .mensagem { white-space: pre-line; background: #f0f5f5; border-radius: 14
 .filas { grid-template-columns: auto repeat(4, 1fr); align-items: center; margin-top: 8px; } .filas span { font-size: 13.5px; font-weight: 650; padding-right: 4px; }
 .filas button { min-height: 44px; padding: 0 4px; font-size: 14px; border-radius: 12px; }
 .fim { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 8px; }
-.fim button { min-height: 44px; font-size: 14px; padding: 0 18px; border-radius: 12px; } .fim .apagar { background: none; margin-right: auto; padding: 0; font-weight: 500; text-decoration: underline; }
+.fim button { min-height: 44px; font-size: 14px; padding: 0 18px; border-radius: 12px; } .fim .apagar { background: none; border: 1.5px solid #b9cbcb; margin-right: auto; padding: 0 12px; }
+.compacta .dica { margin: 8px 0 0; font-size: 13px; }
 @media (orientation: landscape) and (max-height: 520px) { .compacta { border-radius: 20px; } }
