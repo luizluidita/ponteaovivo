@@ -17,6 +17,7 @@ const LUGAR: Record<string, string> = {
   faixa: 'na faixa das motos', passarela: 'na passarela',
 };
 
+type Vapid = { publicKey: string; privateKey: string };
 type Aviso = { tipo: string; endpoint: string; p256dh: string; auth: string; tela?: string; ponto?: string; cor?: string; n?: number };
 
 async function rpc(nome: string, corpo = {}) {
@@ -32,7 +33,7 @@ async function rpc(nome: string, corpo = {}) {
 async function chaves() {
   let c = await rpc('chaves_push');
   if (!c.vapid) c = await rpc('chaves_push', { p_novas: JSON.stringify(webpush.generateVAPIDKeys()) });
-  return { senha: c.senha as string, vapid: JSON.parse(c.vapid) as { publicKey: string; privateKey: string } };
+  return { senha: c.senha as string, vapid: JSON.parse(c.vapid) as Vapid };
 }
 
 function mensagem(a: Aviso) {
@@ -46,24 +47,33 @@ function mensagem(a: Aviso) {
     : { ...comum, titulo: `${a.n === 1 ? '1 pessoa pede' : `${a.n} pessoas pedem`} atualização`, corpo: `${onde}. Se você está vendo a ponte, toque para responder.` };
 }
 
-async function enviar(avisos: Aviso[], vapid: { publicKey: string; privateKey: string }) {
-  const envios = await Promise.allSettled(avisos.map(async a => {
-    try {
-      await webpush.sendNotification({ endpoint: a.endpoint, keys: { p256dh: a.p256dh, auth: a.auth } }, JSON.stringify(mensagem(a)), {
-        vapidDetails: { subject: APP, ...vapid },
-        TTL: 20 * 60, // depois disso o pedido já venceu
-        urgency: 'high',
-        timeout: 8000,
-      });
-    } catch (e) {
-      const status = (e as { statusCode?: number }).statusCode;
-      if (status === 404 || status === 410) await rpc('push_sumiu', { p_endpoint: a.endpoint }); // desinstalou ou bloqueou
-      throw new Error(`envio recusado: ${status ?? (e as Error).message}`);
+async function mandar(a: Aviso, vapid: Vapid, repetir = true): Promise<void> {
+  try {
+    await webpush.sendNotification({ endpoint: a.endpoint, keys: { p256dh: a.p256dh, auth: a.auth } }, JSON.stringify(mensagem(a)), {
+      vapidDetails: { subject: APP, ...vapid },
+      TTL: 20 * 60, // depois disso o pedido já venceu
+      urgency: 'high',
+      timeout: 8000,
+    });
+  } catch (e) {
+    const status = (e as { statusCode?: number }).statusCode;
+    const sumiu = status === 404 || status === 410;
+    // Um endereço recém-criado pode ser recusado nos primeiros segundos (aconteceu em 24/12/2026): tenta de novo antes de desistir.
+    if (repetir && (!status || sumiu || status === 429 || status >= 500)) {
+      await new Promise(z => setTimeout(z, 6000));
+      return mandar(a, vapid, false);
     }
-  }));
+    if (sumiu) await rpc('push_sumiu', { p_endpoint: a.endpoint }); // desinstalou ou bloqueou
+    throw new Error(`envio recusado: ${status ?? (e as Error).message}`);
+  }
+}
+
+async function enviar(avisos: Aviso[], vapid: Vapid) {
+  if (!avisos.length) return;
+  const envios = await Promise.allSettled(avisos.map(a => mandar(a, vapid)));
   const falhas = envios.filter(e => e.status === 'rejected');
   falhas.forEach(f => console.error(String((f as PromiseRejectedResult).reason)));
-  return { enviados: envios.length - falhas.length, falhas: falhas.length };
+  console.log(`${avisos.map(a => a.tipo).join(', ')}: ${envios.length - falhas.length} enviados, ${falhas.length} falhas`);
 }
 
 Deno.serve(async req => {
@@ -74,11 +84,13 @@ Deno.serve(async req => {
     if (req.headers.get('x-senha') !== senha) return new Response(null, { status: 403 });
 
     const testes: Aviso[] = await rpc('testes_pendentes');
-    if (testes.length) {
-      // Segue depois da resposta: o banco não fica esperando.
-      EdgeRuntime.waitUntil(new Promise(z => setTimeout(z, ESPERA_TESTE)).then(() => enviar(testes, vapid)));
-    }
-    return Response.json(await enviar(await rpc('avisos_pendentes'), vapid));
+    const avisos: Aviso[] = await rpc('avisos_pendentes');
+    // O envio segue depois da resposta: o banco não fica esperando.
+    EdgeRuntime.waitUntil(Promise.all([
+      enviar(avisos, vapid),
+      testes.length ? new Promise(z => setTimeout(z, ESPERA_TESTE)).then(() => enviar(testes, vapid)) : null,
+    ]));
+    return Response.json({ avisos: avisos.length, testes: testes.length });
   } catch (e) {
     console.error(e);
     return new Response(null, { status: 500, headers: CORS });

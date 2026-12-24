@@ -532,6 +532,7 @@
   }
 
   async function trocarAvisos(quais) {
+    const jaLigados = avisosLigados();
     try {
       if (quais === 'nao') {
         await chamar('desinscrever', {});
@@ -545,7 +546,7 @@
         await inscrever(quais);
       }
       guardarAvisos(quais);
-      folhaAvisos(quais === 'nao' ? 'Notificações desligadas.' : 'Pronto! O celular vai mostrar um aviso agora, para você ver como é.');
+      folhaAvisos(quais === 'nao' ? 'Notificações desligadas.' : jaLigados ? undefined : 'Pronto! Em alguns segundos chega um aviso, para você ver como é.');
     } catch {
       folhaAvisos('Não deu certo agora. Confira a internet e tente de novo.');
     }
@@ -586,7 +587,8 @@
     const ligados = avisosLigados();
     const estado = el('p', { className: 'recado', textContent: recado || (!PODE_AVISAR
       ? 'Este navegador não recebe avisos com o app fechado. No Android, use o Chrome. No iPhone, coloque o app na tela inicial (Compartilhar, "Adicionar à Tela de Início") e abra por lá.'
-      : ligados ? 'Ligadas neste celular, mesmo com o app fechado.' : 'Desligadas. Ligue para o celular avisar mesmo com o app fechado.') });
+      : ligados ? (avisos === 'pedidos' ? 'Ligadas: o celular avisa quando alguém pede atualização e quando respondem você, mesmo com o app fechado.'
+        : 'Ligadas só para as respostas aos seus pedidos. Para saber também quando alguém pede atualização, escolha "Pedidos e respostas".') : 'Desligadas. Ligue para o celular avisar mesmo com o app fechado.') });
     estado.setAttribute('role', 'status');
     const partes = [estado];
     if (ligados) {
