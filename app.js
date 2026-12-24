@@ -486,11 +486,91 @@
       verificarAlertas(jaRecebeu);
       jaRecebeu = true;
       ligado = true;
+      atenderAviso();
     } catch {
       ligado = false;
     }
     enviando = false;
     desenhar();
+  }
+
+  /* ---------- Avisos com o app fechado ---------- */
+
+  // Em teste: só aparece no aparelho que abriu o app uma vez com #avisos no endereço.
+  const CHAVE_AVISOS = 'ponte-ao-vivo:avisos'; // 'nao' | 'pedidos' | 'respostas'; sem nada, não está no teste
+  let avisos = null;
+  try {
+    if (location.hash === '#avisos' && !localStorage.getItem(CHAVE_AVISOS)) localStorage.setItem(CHAVE_AVISOS, 'nao');
+    avisos = localStorage.getItem(CHAVE_AVISOS);
+  } catch { /* sem armazenamento não há como avisar */ }
+  const guardarAvisos = v => { avisos = v; localStorage.setItem(CHAVE_AVISOS, v); };
+  const PODE_AVISAR = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+  async function inscrever(quais) {
+    const registro = await navigator.serviceWorker.ready;
+    let inscricao = await registro.pushManager.getSubscription();
+    if (!inscricao) {
+      const r = await fetch(`${SERVIDOR.url}/functions/v1/avisar`);
+      if (!r.ok) throw new Error(`avisar: ${r.status}`);
+      const { chave: publica } = await r.json();
+      const bytes = Uint8Array.from(atob(publica.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+      inscricao = await registro.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
+    }
+    const { endpoint, keys } = inscricao.toJSON();
+    await chamar('inscrever', { p_endpoint: endpoint, p_p256dh: keys.p256dh, p_auth: keys.auth, p_pedidos: quais === 'pedidos' });
+  }
+
+  async function trocarAvisos(quais) {
+    try {
+      if (quais === 'nao') {
+        await chamar('desinscrever', {});
+        await (await (await navigator.serviceWorker.ready).pushManager.getSubscription())?.unsubscribe();
+      } else {
+        // O pedido de permissão vem antes de tudo: o iPhone só aceita logo depois do toque.
+        if (await Notification.requestPermission() !== 'granted') { folhaAvisos('As notificações estão bloqueadas para este app. Libere nas configurações do celular e tente de novo.'); return; }
+        await inscrever(quais);
+      }
+      guardarAvisos(quais);
+      folhaAvisos(quais === 'nao' ? 'Avisos desligados.' : 'Pronto, avisos ligados neste aparelho.');
+    } catch {
+      folhaAvisos('Não deu certo agora. Confira a internet e tente de novo.');
+    }
+  }
+
+  function folhaAvisos(recado) {
+    if (!PODE_AVISAR) {
+      abrir('Avisos com o app fechado', el('p', { textContent: 'Este navegador não recebe avisos. No iPhone, primeiro coloque o app na tela inicial (Compartilhar, "Adicionar à Tela de Início") e abra por lá. No Android, use o Chrome.' }));
+      return;
+    }
+    const estado = el('p', { textContent: recado || 'O celular avisa mesmo com o app fechado. Pedidos chegam das 5h às 22h, no máximo um a cada 30 minutos.' });
+    estado.setAttribute('role', 'status');
+    const opcoes = escolha([['pedidos', 'Pedidos e respostas'], ['respostas', 'Só respostas ao meu pedido'], ['nao', 'Desligado']], avisos, v => {
+      estado.textContent = 'Um momento…';
+      opcoes.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      trocarAvisos(v);
+    });
+    opcoes.classList.add('uma');
+    abrir('Avisos com o app fechado', estado, opcoes);
+  }
+
+  // Tocou na notificação: abre a tela dela e, se ainda houver pedido, o cartão de resposta.
+  let avisoTocado = null;
+  function receberAviso(tipo, tela = '') {
+    const [sentido, modo] = tela.split('/');
+    if (!['pedido', 'resposta'].includes(tipo) || !CIDADES[sentido] || !PONTOS[modo]) return;
+    vista = { sentido, modo };
+    salvar();
+    avisoTocado = tipo;
+    fechar();
+    desenhar();
+    sincronizar();
+  }
+  function atenderAviso() {
+    const tipo = avisoTocado;
+    avisoTocado = null;
+    if (tipo !== 'pedido') return;
+    if (pedidos().some(v => v.quem !== 'eu')) folhaResponder(pedidos()[0].t);
+    else avisar('Esse pedido já foi respondido ou venceu.', false);
   }
 
   /* ---------- Tela ---------- */
@@ -854,6 +934,7 @@
       botao('Resumo da ponte', '', folhaResumo),
       botao('Câmeras ao vivo', '', folhaCameras),
       botao('Sons de alerta', '', folhaSons),
+      ...(avisos && COMPARTILHA ? [botao('Avisos com o app fechado', '', () => folhaAvisos())] : []),
       botao('Enviar no WhatsApp', '', enviarWhatsApp),
       botao('Desfazer última marcação', '', () => { fechar(); desfazer(); }),
       botao('Como ler as luzes', '', folhaCores),
@@ -1152,6 +1233,12 @@
   });
   addEventListener('online', atualizar);
   addEventListener('storage', e => { if (e.key === CHAVE) reler(); });
-  sincronizar();
+  const [tipoAviso, telaAviso] = location.hash.slice(1).split('=');
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  if (telaAviso) receberAviso(tipoAviso, telaAviso); else sincronizar();
+  navigator.serviceWorker?.addEventListener('message', e => receberAviso(e.data?.aviso, e.data?.tela));
+  if (tipoAviso === 'avisos') folhaAvisos();
+  // O navegador pode trocar o endereço de entrega: confirma a inscrição a cada abertura.
+  if (PODE_AVISAR && avisos && avisos !== 'nao' && Notification.permission === 'granted') inscrever(avisos).catch(() => {});
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

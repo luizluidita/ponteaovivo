@@ -208,3 +208,4 @@ footer { gap: 8px; }
 .resposta button[aria-pressed=true] { border-color: #10373c; } .resposta button[aria-pressed=true]::before { content: "✓"; margin-right: -4px; }
 .resposta [data-cor=vermelho] { --o: var(--vermelho); } .resposta [data-cor=amarelo] { --o: var(--amarelo); } .resposta [data-cor=verde] { --o: var(--verde); }
 @media (prefers-reduced-motion: reduce) { #pedir[data-estado=outros] { animation: none; } }
+.opcoes.uma { grid-template-columns: 1fr; }
