@@ -520,6 +520,7 @@
   let relogioFolha;
   function abrir(titulo, ...conteudo) {
     clearInterval(relogioFolha);
+    $('folha').classList.remove('compacta');
     $('folha-titulo').textContent = titulo;
     $('folha-corpo').replaceChildren(...conteudo);
     if (!$('folha').open) $('folha').showModal();
@@ -533,7 +534,7 @@
       const b = el('button', { textContent: nome });
       b.setAttribute('aria-pressed', valor === atual);
       b.addEventListener('click', () => {
-        [...caixa.children].forEach(o => o.setAttribute('aria-pressed', o === b));
+        caixa.querySelectorAll('button').forEach(o => o.setAttribute('aria-pressed', o === b));
         aoEscolher(valor);
       });
       caixa.append(b);
@@ -568,59 +569,43 @@
   let mudouNoCartao = false;
   function folhaLuz(p) {
     const s = situacao(p.id);
-    const viva = s.fase !== 'nada';
-    const texto = el('div');
-    if (!viva) {
-      texto.append(el('b', { textContent: 'Sem relato agora' }), el('span', {
-        textContent: s.ultimo ? `Último relato: ${SIGNIFICADO[s.ultimo.valor].toLowerCase()}, ${quando(s.ultimo.t)}` : 'Ninguém marcou ainda',
-      }));
-    } else {
-      texto.append(el('b', { textContent: s.outra ? `${SIGNIFICADO[s.cor]}, mas há dúvida` : SIGNIFICADO[s.cor] }),
-        el('span', { textContent: `${pessoas(s.n)}, ${idade(s.t)}` + (s.fase === 'fraca' ? '. Pode já ter mudado.' : '') }));
-    }
-    const partes = [el('div', { className: 'situacao' }, bola(s.cor), texto)];
-
-    if (s.contagem.length > 1) {
-      const maior = s.contagem[0].n;
-      partes.push(el('div', { className: 'votos' }, ...s.contagem.map(c => {
-        const barra = el('i');
-        barra.style.cssText = `--v:var(--${c.cor});width:${(c.n / maior) * 100}%`;
-        return el('div', {}, el('span', { textContent: SIGNIFICADO[c.cor] }), el('span', {}, barra), el('em', { textContent: pessoas(c.n) }));
-      })));
-    }
+    // A situação em uma linha; com opiniões diferentes, os votos aparecem no lugar da idade.
+    let relato = 'Ninguém marcou ainda';
+    if (s.contagem.length > 1) relato = s.contagem.map(c => `${c.n} ${SIGNIFICADO[c.cor].toLowerCase()}`).join(', ');
+    else if (s.fase !== 'nada') relato = `${SIGNIFICADO[s.cor]}, ${idade(s.t)}, ${pessoas(s.n)}` + (s.fase === 'fraca' ? ' (pode ter mudado)' : '');
+    else if (s.ultimo) relato = `Sem relato agora. Último: ${SIGNIFICADO[s.ultimo.valor].toLowerCase()}, ${quando(s.ultimo.t)}`;
+    const partes = [el('p', { className: 'relato', textContent: relato })];
 
     const minha = doTipo(p.id, 'cor').find(v => v.quem === 'eu' && agora() - v.t < VALE);
     const policia = ultimoValido(p.id, 'policia');
     const fila = filaVisivel(p.id)?.valor;
     const fazer = acao => () => { acao(); mudouNoCartao = true; folhaLuz(p); };
-    const opcao = (cor, desenho, nome, detalhe, marcada, acao) => {
+    const opcao = (cor, desenho, nome, marcada, acao) => {
       const b = botao('', '', fazer(acao));
       b.dataset.cor = cor;
       b.setAttribute('aria-pressed', marcada);
-      const texto = el('span', {}, el('b', { textContent: nome }));
-      if (detalhe) texto.append(el('small', { textContent: detalhe }));
-      b.append(desenho, texto);
+      b.append(el('span', { className: 'disco' }, desenho), nome);
       return b;
     };
-    const situar = c => opcao(c, icone('i-' + c), SIGNIFICADO[c],
-      minha?.valor === c ? '✓ você marcou' : s.cor === c ? 'ainda está?' : '', minha?.valor === c, () => marcar(p, c));
-    partes.push(el('h3', { textContent: 'O que está acontecendo aí?' }),
-      el('div', { className: 'operacoes' },
-        situar('vermelho'),
-        opcao('policia', icone('i-sirene'), 'Polícia', policia ? '✓ toque para tirar' : '', Boolean(policia), () => marcarPolicia(p)),
-        situar('amarelo'), situar('verde')),
-      el('h3', { textContent: 'Tempo de fila' }));
+    const situar = c => opcao(c, icone('i-' + c), SIGNIFICADO[c], minha?.valor === c, () => marcar(p, c));
     const filas = escolha(FILAS.map(([, curto]) => [curto, curto]), fila, v => fazer(() => marcarFila(p, v))());
     filas.classList.add('filas');
-    partes.push(filas);
-    if (mudouNoCartao) partes.push(botao('Pronto', 'cheia principal pronto', fechar));
-    if (minha) partes.push(botao(`Apagar minha marcação (${SIGNIFICADO[minha.valor].toLowerCase()})`, 'minha', fazer(() => {
-      alterar(`${p.nome}: sua marcação foi apagada`, () => {
-        // A fila vai junto: sozinha, ela ficaria numa luz sem relato.
-        dados.votos = dados.votos.filter(v => v !== minha && !(v.quem === 'eu' && v.tipo === 'fila' && v.k === minha.k));
-      });
-    })));
+    filas.prepend(el('span', { textContent: 'Fila' }));
+    partes.push(el('div', { className: 'operacoes' },
+      situar('vermelho'), opcao('policia', icone('i-sirene'), 'Polícia', Boolean(policia), () => marcarPolicia(p)), situar('amarelo'), situar('verde')), filas);
+    if (mudouNoCartao || minha) {
+      const fim = el('div', { className: 'fim' });
+      if (minha) fim.append(botao('Apagar minha marcação', 'apagar', fazer(() => {
+        alterar(`${p.nome}: sua marcação foi apagada`, () => {
+          // A fila vai junto: sozinha, ela ficaria numa luz sem relato.
+          dados.votos = dados.votos.filter(v => v !== minha && !(v.quem === 'eu' && v.tipo === 'fila' && v.k === minha.k));
+        });
+      })));
+      if (mudouNoCartao) fim.append(botao('Pronto', 'principal', fechar));
+      partes.push(fim);
+    }
     abrir(p.nome, ...partes);
+    $('folha').classList.add('compacta');
   }
 
   function folhaFila() {
