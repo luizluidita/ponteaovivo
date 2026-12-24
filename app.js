@@ -10,7 +10,8 @@
   const FORTE = 20 * MINUTO; // até aqui a cor fica forte
   const VALE = 60 * MINUTO;  // depois disso a marcação deixa de valer
   const CORES = ['verde', 'amarelo', 'vermelho'];
-  const SIGNIFICADO = { nada: 'Sem relato', verde: 'Fluindo', amarelo: 'Lento', vermelho: 'Parado' };
+  const SIGNIFICADO = { nada: 'Sem aviso', verde: 'Fluindo', amarelo: 'Lento', vermelho: 'Parado' };
+  const EXPLICA = { verde: 'anda sem parar', amarelo: 'anda devagar', vermelho: 'quase não anda' };
   const MODOS = { carro: 'Carro', moto: 'Moto', pe: 'A pé' };
   const FILAS = [['30 min', '30m'], ['1 hora', '1h'], ['2 horas', '2h'], ['3 horas ou mais', '3h+']];
   const MAX_DESFAZER = 30;
@@ -23,7 +24,7 @@
   // A posição de cada ponto no mapa está no CSS (data-ponto).
   const COMUNS = [{ id: 'ponte', nome: 'Ponte' }, { id: 'acesso', nome: 'Acesso' }];
   const PONTOS = {
-    carro: [{ id: 'esquerda', nome: 'Esquerda' }, { id: 'direita', nome: 'Direita' }, ...COMUNS],
+    carro: [{ id: 'esquerda', nome: 'Faixa esquerda' }, { id: 'direita', nome: 'Faixa direita' }, ...COMUNS],
     moto: [{ id: 'faixa', nome: 'Motos' }, ...COMUNS],
     pe: [{ id: 'passarela', nome: 'Passarela' }, ...COMUNS],
   };
@@ -411,6 +412,10 @@
         b.dataset.ponto = p.id;
         b.addEventListener('click', () => folhaLuz(p));
         return b;
+      }), ...pontos().map(p => {
+        const guia = el('i', { className: 'guia' });
+        guia.dataset.ponto = p.id;
+        return guia;
       }));
     }
     pontos().forEach((p, i) => {
@@ -420,32 +425,50 @@
       const b = area.children[i];
       b.dataset.cor = s.cor;
       b.dataset.fase = s.fase;
-      b.style.setProperty('--resta', s.t === undefined ? '0%' : `${Math.round((1 - (agora() - s.t) / VALE) * 100)}%`);
       const cor = el('span', { className: 'cor' }, icone('i-' + s.cor));
-      if (fila) cor.append(el('span', { className: 'selo f', textContent: fila.valor }));
-      if (policia) cor.append(el('span', { className: 'selo p' }, icone('i-policia')));
-      if (s.outra) {
-        const o = el('span', { className: 'outra' }, icone('i-' + s.outra));
-        o.style.setProperty('--o', `var(--${s.outra})`);
-        cor.append(o);
-      }
-      const detalhe = s.fase === 'nada' ? el('small', { textContent: 'sem relato' })
-        : el('small', {}, idade(s.t), icone('i-gente'), String(s.n));
-      b.replaceChildren(cor, el('span', { className: 'nome' }, p.nome, detalhe));
-      b.setAttribute('aria-label', `${p.nome}: ` + (s.fase === 'nada' ? 'sem relato agora' : `${SIGNIFICADO[s.cor].toLowerCase()}, ${pessoas(s.n)}, ${idade(s.t)}`) +
+      if (policia) cor.append(el('span', { className: 'selo' }, icone('i-policia')));
+      const duvida = s.fase === 'fraca' || s.outra;
+      const detalhe = s.fase === 'nada' ? 'toque e marque'
+        : s.outra ? 'opiniões divididas' : [fila && `fila ${fila.valor}`, idade(s.t)].filter(Boolean).join(' · ');
+      b.replaceChildren(cor, el('span', { className: 'nome' }, p.nome,
+        el('b', { textContent: SIGNIFICADO[s.cor] + (duvida ? '?' : '') }), el('small', { textContent: detalhe })));
+      b.setAttribute('aria-label', `${p.nome}: ` + (s.fase === 'nada' ? 'sem aviso agora' : `${SIGNIFICADO[s.cor].toLowerCase()}, ${pessoas(s.n)}, ${idade(s.t)}`) +
         (s.outra ? `, opiniões divididas com ${SIGNIFICADO[s.outra].toLowerCase()}` : '') + (fila ? `, fila de ${fila.valor}` : '') +
-        (policia ? ', polícia no local' : '') + '. Tocar para ver e marcar');
+        (policia ? ', polícia no local' : '') + '. Tocar para marcar');
     });
-    if (COMPARTILHA) $('teste').textContent = ligado ? 'Ao vivo' : ligado === null ? 'Conectando…' : 'Sem conexão';
+    desenharPainel();
+    if (COMPARTILHA) {
+      $('teste').textContent = ligado ? 'Ao vivo' : ligado === null ? 'Conectando…' : 'Sem conexão';
+      $('teste').dataset.ligado = ligado;
+    }
     desenharVeiculos();
+  }
+
+  // A resposta em uma frase, antes do mapa: o ponto mais travado deste caminho.
+  function desenharPainel() {
+    const s = piorPonto(vista);
+    const painel = $('painel');
+    painel.dataset.cor = s.cor;
+    painel.dataset.fase = s.fase || 'nada';
+    let titulo = 'Sem aviso na última hora';
+    let detalhe = 'Está na ponte? Marque como está.';
+    if (s.cor !== 'nada') {
+      const estado = `${SIGNIFICADO[s.cor].toLowerCase()} ${LUGAR[s.p.id]}`;
+      const fila = s.fila ? `Fila de ${s.fila}. ` : '';
+      titulo = s.fase === 'fraca' ? `Estava ${estado}` : estado[0].toUpperCase() + estado.slice(1);
+      detalhe = s.fase === 'fraca' ? `${fila}Aviso de ${idade(s.t)}, pode ter mudado`
+        : `${fila}${s.outra ? 'Opiniões divididas' : pessoas(s.n)}, ${idade(s.t)}`;
+    }
+    painel.replaceChildren(bola(s.cor), el('div', {}, el('b', { textContent: titulo }), el('span', { textContent: detalhe })));
   }
 
   /* ---------- Veículos ---------- */
 
   // Cada faixa é uma fita com os veículos repetidos duas vezes. Só a fita se move, e ao andar
   // uma repetição inteira ela volta ao início sem emenda: muitos carros, com duas animações.
+  // Pintura neutra de propósito: verde, amarelo e vermelho só aparecem como situação do trânsito.
   // Medidas em "carros" (a altura de um veículo): distância entre eles e velocidade por segundo.
-  const TINTAS = ['#faf7e9', '#ffad56', '#75eecb', '#9ebaff', '#ff8f8f', '#c9d6da', '#ffe07a'];
+  const TINTAS = ['#f4f7f8', '#8fa6b0', '#c9d6da', '#5f7f92', '#e3e9eb', '#a9bcc4', '#7590a0'];
   const TRANSITO = {
     verde: { distancia: 4.2, velocidade: 3.6 },
     amarelo: { distancia: 1.55, velocidade: 0.7 },
@@ -508,11 +531,9 @@
     }));
   }
 
-  function mostrarPausa() {
-    $('pausa').replaceChildren(icone(parado ? 'i-tocar' : 'i-pausa'));
+  function aplicarPausa() {
     document.querySelector('.mapa').classList.toggle('pausado', parado);
     fitas.forEach(f => (parado ? f.pause() : f.play()));
-    $('pausa').setAttribute('aria-label', parado ? 'Continuar animação' : 'Pausar animação');
   }
 
   /* ---------- Folhas ---------- */
@@ -546,6 +567,34 @@
     return b;
   };
 
+  // Um caminho só para marcar: onde, como está e, se quiser, quanto tempo de espera.
+  function folhaLuz(p) {
+    const s = situacao(p.id);
+    const caminho = el('p', { className: 'caminho', textContent: `Sentido ${nomeSentido(vista.sentido)}, ${{ carro: 'de carro', moto: 'de moto', pe: 'a pé' }[vista.modo]}` });
+    const locais = escolha(pontos().map(x => [x, x.nome]), p, folhaLuz);
+    locais.classList.add('locais');
+    if (pontos().length === 3) locais.classList.add('tres');
+
+    let relato = s.ultimo ? `Último aviso: ${SIGNIFICADO[s.ultimo.valor].toLowerCase()}, ${quando(s.ultimo.t)}` : 'Ninguém marcou aqui ainda';
+    if (s.contagem.length > 1) relato = 'Avisos: ' + s.contagem.map(c => `${c.n} ${SIGNIFICADO[c.cor].toLowerCase()}`).join(', ');
+    else if (s.fase !== 'nada') relato = `Último aviso: ${SIGNIFICADO[s.cor].toLowerCase()}, ${idade(s.t)}, ${pessoas(s.n)}`;
+
+    const minha = doTipo(p.id, 'cor').find(v => v.quem === 'eu' && agora() - v.t < VALE);
+    const estados = el('div', { className: 'estados' }, ...CORES.map(c => {
+      const b = botao('', '', () => marcar(p, c));
+      b.dataset.cor = c;
+      b.append(icone('i-' + c), el('span', {}, el('b', { textContent: SIGNIFICADO[c] }), el('small', { textContent: EXPLICA[c] })));
+      if (minha?.valor === c) b.append(el('em', { textContent: 'você marcou' }));
+      return b;
+    }));
+    const partes = [caminho, locais, el('h3', { textContent: `Como está ${LUGAR[p.id]} agora?` }), el('p', { className: 'relato', textContent: relato }), estados];
+    if (minha) partes.push(botao('Apagar minha marcação', 'minha', () => {
+      fechar();
+      alterar(`${p.nome}: sua marcação foi apagada`, () => { dados.votos = dados.votos.filter(v => v !== minha); });
+    }));
+    abrir('Marcar trânsito', ...partes);
+  }
+
   function marcar(p, cor) {
     fechar();
     alterar(`${p.nome}: ${SIGNIFICADO[cor].toLowerCase()}. Vale até ${hora(agora() + VALE)}`, () => {
@@ -553,72 +602,26 @@
       // Quem diz que está fluindo retira a fila que tinha marcado ali.
       if (cor === 'verde') dados.votos = dados.votos.filter(v => !(v.quem === 'eu' && v.tipo === 'fila' && v.k === chave(p.id)));
     });
+    if (cor !== 'verde') folhaEspera(p, cor);
   }
 
-  function folhaLuz(p) {
-    const s = situacao(p.id);
-    const viva = s.fase !== 'nada';
-    const texto = el('div');
-    if (!viva) {
-      texto.append(el('b', { textContent: 'Sem relato agora' }), el('span', {
-        textContent: s.ultimo ? `Último relato: ${SIGNIFICADO[s.ultimo.valor].toLowerCase()}, ${quando(s.ultimo.t)}` : 'Ninguém marcou ainda',
-      }));
-    } else {
-      texto.append(el('b', { textContent: s.outra ? `${SIGNIFICADO[s.cor]}, mas há dúvida` : SIGNIFICADO[s.cor] }),
-        el('span', { textContent: `${pessoas(s.n)}, ${idade(s.t)}` + (s.fase === 'fraca' ? '. Pode já ter mudado.' : '') }));
-    }
-    const partes = [el('div', { className: 'situacao' }, bola(s.cor), texto)];
-
-    if (s.contagem.length > 1) {
-      const maior = s.contagem[0].n;
-      partes.push(el('div', { className: 'votos' }, ...s.contagem.map(c => {
-        const barra = el('i');
-        barra.style.cssText = `--v:var(--${c.cor});width:${(c.n / maior) * 100}%`;
-        return el('div', {}, el('span', { textContent: SIGNIFICADO[c.cor] }), el('span', {}, barra), el('em', { textContent: pessoas(c.n) }));
-      })));
-    }
-
-    if (viva) partes.push(botao(`Ainda está ${SIGNIFICADO[s.cor].toLowerCase()}`, 'ainda principal', () => marcar(p, s.cor)));
-    partes.push(el('h3', { textContent: viva ? 'Mudou? Como está agora:' : 'Como está agora?' }),
-      el('div', { className: 'trio' }, ...CORES.filter(c => c !== s.cor).map(c => {
-        const b = botao('', '', () => marcar(p, c));
-        b.append(bola(c), SIGNIFICADO[c]);
-        return b;
-      })));
-
-    const minha = doTipo(p.id, 'cor').find(v => v.quem === 'eu' && agora() - v.t < VALE);
-    if (minha) partes.push(botao(`Apagar minha marcação (${SIGNIFICADO[minha.valor].toLowerCase()})`, 'minha', () => {
+  // A situação já está marcada; o tempo de espera é opcional.
+  function folhaEspera(p, cor) {
+    const atual = ultimoValido(p.id, 'fila')?.valor;
+    const pronto = el('div', { className: 'pronto' }, bola(cor), el('span', {}, el('b', { textContent: 'Marcado, obrigado!' }), `${p.nome}: ${SIGNIFICADO[cor].toLowerCase()}`));
+    const partes = [pronto, el('h3', { textContent: 'Sabe quanto tempo de fila?' }),
+      escolha(FILAS.map(([nome, curto]) => [curto, nome]), atual, fila => {
+        fechar();
+        alterar(`${p.nome}: ${SIGNIFICADO[cor].toLowerCase()}, fila de ${fila}`, () => votar(p.id, 'fila', fila));
+      }),
+      botao(atual ? 'Continua igual' : 'Não sei', 'cheia', fechar)];
+    if (atual) partes.push(botao('Tirar a fila daqui', 'minha', () => {
       fechar();
-      alterar(`${p.nome}: sua marcação foi apagada`, () => { dados.votos = dados.votos.filter(v => v !== minha); });
+      alterar(`${p.nome}: sem fila`, () => votar(p.id, 'fila', null));
     }));
-    abrir(p.nome, ...partes);
-  }
-
-  function folhaFila() {
-    let ponto = pontos().find(p => p.id === 'acesso');
-    const tempos = el('div');
-    const mostrarTempos = () => {
-      const atual = ultimoValido(ponto.id, 'fila')?.valor;
-      const caixa = escolha(FILAS.map(([nome, curto]) => [curto, nome]), atual, fila => {
-        fechar();
-        alterar(`${ponto.nome}: fila de ${fila}. Vale até ${hora(agora() + VALE)}`, () => {
-          votar(ponto.id, 'fila', fila);
-          votar(ponto.id, 'cor', fila === '30m' ? 'amarelo' : 'vermelho');
-        });
-      });
-      tempos.replaceChildren(caixa);
-      if (atual) tempos.append(botao('Tirar a fila daqui', 'cheia', () => {
-        fechar();
-        alterar(`${ponto.nome}: sem fila`, () => {
-          votar(ponto.id, 'fila', null);
-          votar(ponto.id, 'cor', 'verde');
-        });
-      }));
-    };
-    mostrarTempos();
-    abrir('Marcar fila', el('h3', { textContent: 'Onde?' }),
-      escolha(pontos().map(p => [p, p.nome]), ponto, p => { ponto = p; mostrarTempos(); }),
-      el('h3', { textContent: 'Quanto tempo de espera?' }), tempos);
+    abrir('Marcar trânsito', ...partes);
+    // Ao fechar, o "Desfazer" volta a aparecer, já que a folha estava por cima dele.
+    $('folha').addEventListener('close', () => { if (desfeitos.length) avisar(desfeitos.at(-1).texto, true); }, { once: true });
   }
 
   function folhaPolicia() {
@@ -640,6 +643,7 @@
       botao('Sons de alerta', '', folhaSons),
       botao('Enviar no WhatsApp', '', enviarWhatsApp),
       botao('Desfazer última marcação', '', () => { fechar(); desfazer(); }),
+      botao(parado ? 'Ligar o movimento dos carros' : 'Parar o movimento dos carros', '', () => { parado = !parado; aplicarPausa(); fechar(); }),
       botao('Como ler as luzes', '', folhaCores),
       botao('Limpar minhas marcações desta tela', '', () => {
         fechar();
@@ -657,7 +661,9 @@
 
   // Resumo de um caminho: vale o ponto mais travado.
   function piorPonto(onde) {
-    const lista = comRelato(onde);
+    const todos = comRelato(onde);
+    const recentes = todos.filter(s => s.fase === 'forte');
+    const lista = recentes.length ? recentes : todos; // aviso novo vale mais que aviso velho
     if (!lista.length) return { cor: 'nada' };
     const pior = lista.reduce((a, b) => (CORES.indexOf(b.cor) > CORES.indexOf(a.cor) ? b : a));
     return { ...pior, fila: FILAS.map(f => f[1]).filter(f => lista.some(s => s.fila === f)).at(-1) };
@@ -701,14 +707,18 @@
   }
 
   function folhaCores() {
-    const linha = (desenho, titulo, texto) => el('div', {}, desenho, el('span', {}, el('b', { textContent: titulo }), el('br'), texto));
-    const fraca = bola('vermelho');
-    fraca.style.cssText = 'background:color-mix(in srgb,var(--vermelho) 38%,#17323d);color:#fff';
+    const linha = (cor, fase, titulo, texto) => {
+      const l = el('div', {}, bola(cor), el('span', {}, el('b', { textContent: titulo }), el('br'), texto));
+      l.dataset.cor = cor;
+      l.dataset.fase = fase;
+      return l;
+    };
     abrir('Como ler as luzes', el('div', { className: 'fases' },
-      linha(bola('vermelho'), 'Cor forte', `Alguém marcou nos últimos ${FORTE / MINUTO} minutos.`),
-      linha(fraca, 'Cor fraca', `Marcado há mais de ${FORTE / MINUTO} minutos. Pode já ter mudado.`),
-      linha(bola('nada'), 'Cinza', 'Ninguém marcou na última hora.')),
-    el('p', { textContent: 'O anel em volta da luz vai se esvaziando até a marcação sumir. Uma segunda luz pequena no canto avisa que há opiniões diferentes.' }));
+      ...CORES.map(c => linha(c, 'forte', SIGNIFICADO[c], `O trânsito ${EXPLICA[c]}.`)),
+      linha('amarelo', 'fraca', 'Vazada e com "?"', `Aviso com mais de ${FORTE / MINUTO} minutos. Pode ter mudado.`),
+      linha('nada', 'nada', 'Sem aviso', 'Ninguém marcou na última hora.'),
+      linha('policia', 'forte', 'Polícia', 'Fiscalização no local.')),
+    el('p', { textContent: 'Os carros são só um desenho: aparecem mais carros quando a ponte está lenta ou parada.' }));
   }
 
   // Com uma travessia esquecida, a entrada na fila já é conhecida; sem ela, conta de agora para trás.
@@ -858,19 +868,18 @@
 
   $('sentido').addEventListener('click', () => { vista.sentido = vista.sentido === 'foz' ? 'cde' : 'foz'; salvar(); desenhar(); });
   document.querySelectorAll('[data-modo]').forEach(b => b.addEventListener('click', () => { vista.modo = b.dataset.modo; salvar(); desenhar(); }));
-  $('fila').addEventListener('click', folhaFila);
+  $('marcar').addEventListener('click', () => folhaLuz(pontos().find(p => p.id === 'ponte')));
   $('policia').addEventListener('click', folhaPolicia);
   $('menu').addEventListener('click', folhaMenu);
   $('desfazer').addEventListener('click', desfazer);
   $('som').addEventListener('click', trocarSom);
-  $('pausa').addEventListener('click', () => { parado = !parado; mostrarPausa(); });
   $('teste').addEventListener('click', COMPARTILHA ? folhaConexao : folhaTeste);
   $('fechar').addEventListener('click', fechar);
   $('folha').addEventListener('click', e => { if (e.target === $('folha')) fechar(); });
   $('folha').addEventListener('close', () => clearInterval(relogioFolha));
   window.speechSynthesis?.getVoices(); // o Android carrega a lista de vozes só depois do primeiro pedido
 
-  mostrarPausa();
+  aplicarPausa();
   mostrarSom();
   desenhar();
   new ResizeObserver(desenharVeiculos).observe(document.querySelector('.mapa'));
