@@ -567,10 +567,9 @@
     const b = $('presentes');
     b.hidden = !presentes;
     if (!presentes) return;
-    const { agora: n, marcaram } = presentes;
-    const texto = el('span', {}, ...(n === 1 ? ['Só você no app agora'] : [el('b', { textContent: n }), ' no app agora']));
-    if (marcaram) texto.append(' · ', el('b', { textContent: marcaram }), ` ${marcaram === 1 ? 'marcou' : 'marcaram'} na última hora`);
-    b.replaceChildren(texto);
+    const n = presentes.marcaram;
+    b.replaceChildren(icone('i-gente'), String(n));
+    b.setAttribute('aria-label', `${pessoas(n)} ${n === 1 ? 'marcou' : 'marcaram'} na última hora. Tocar para saber mais`);
   }
 
   async function sincronizar() {
@@ -1471,8 +1470,8 @@
   const folhaConexaoViva = () => {};
   function folhaConexao() {
     const gente = presentes ? [
-      el('p', {}, el('b', { textContent: presentes.agora === 1 ? 'Só você no app agora.' : `${pessoas(presentes.agora)} no app agora.` }), ' São os celulares com o app aberto na tela, contando com o seu.'),
       el('p', {}, el('b', { textContent: `${pessoas(presentes.marcaram)} ${presentes.marcaram === 1 ? 'marcou' : 'marcaram'} na última hora.` }), ' Vale trânsito, fila ou polícia, nos dois sentidos. Cada celular conta uma vez só.'),
+      el('p', {}, el('b', { textContent: presentes.agora === 1 ? 'Só você no app agora.' : `${pessoas(presentes.agora)} no app agora.` }), ' São os celulares com o app aberto na tela, contando com o seu.'),
     ] : [];
     abrir(ligado ? 'Ao vivo' : 'Sem conexão', ...gente, el('p', { textContent: ligado
       ? 'O que você marca aparece para todos em alguns segundos. O app não pede nome nem login: só guarda a marcação, a hora e um código sorteado para o seu aparelho, que também serve para contar quem está com o app aberto.'
