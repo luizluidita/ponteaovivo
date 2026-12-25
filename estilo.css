@@ -60,7 +60,9 @@ h1 { font-size: 17px; margin: 0; flex: 1; white-space: nowrap; }
 #pausa, #som { position: absolute; right: 6px; bottom: 6px; width: 46px; border-radius: 50%; padding: 0; background: #0b2833; }
 #som { bottom: 58px; }
 #som[aria-pressed=false] { color: var(--suave); }
-#aviso { position: absolute; left: 6px; right: 58px; bottom: 6px; display: flex; align-items: center; gap: 6px; background: #f2fbfa; color: var(--escuro); border-radius: 14px; padding: 2px 4px 2px 12px; font-size: 13.5px; line-height: 1.25; box-shadow: 0 6px 20px #0008; }
+/* Fica por cima da linha do histórico, fora do mapa, para não tapar luz nem nome de ponto. */
+#antes, #aviso { grid-row: 4; grid-column: 1; }
+#aviso { z-index: 4; align-self: end; margin-top: -60px; display: flex; align-items: center; gap: 6px; background: #f2fbfa; color: var(--escuro); border-radius: 14px; padding: 2px 4px 2px 12px; font-size: 13.5px; line-height: 1.25; box-shadow: 0 6px 20px #0008; }
 #aviso span { flex: 1; }
 #aviso button { background: none; border: 0; color: #00614a; padding: 0 8px; min-height: 44px; text-decoration: underline; }
 
@@ -120,7 +122,7 @@ dialog .mensagem { white-space: pre-line; background: #f0f5f5; border-radius: 14
 }
 @media (orientation: landscape) and (max-height: 520px) {
   .app { max-width: none; grid-template-columns: 284px minmax(0, 1fr); grid-template-rows: auto auto auto 1fr auto; column-gap: 12px; }
-  .mapa { grid-area: 1 / 2 / 6 / 3; } .topo, .filtros, #antes, .acoes, footer { grid-column: 1; } .acoes { align-self: end; }
+  .mapa { grid-area: 1 / 2 / 6 / 3; } .topo, .filtros, #antes, .acoes, footer { grid-column: 1; } #antes, #aviso { grid-row: 3; } .acoes { align-self: end; }
   .topo { gap: 6px; } h1 { font-size: 16px; } #instalar { padding: 0 8px; font-size: 13px; } .topo img { width: 26px; } .acoes { grid-template-columns: 1.25fr 1fr 46px; gap: 6px; } .acoes button { font-size: 13.5px; gap: 5px; padding: 0 4px; } footer { font-size: 12px; }
   .modos button[aria-pressed=true] { flex: 1; } .modos button[aria-pressed=true] span { display: none; }
   dialog { border-radius: 24px; margin: auto; }
@@ -186,7 +188,7 @@ dialog .mensagem { white-space: pre-line; background: #f0f5f5; border-radius: 14
 @media (orientation: landscape) and (max-height: 520px) { .compacta { border-radius: 20px; } }
 
 /* ---------- Pouca altura e letra grande ---------- */
-@container (max-height: 330px) { #som, #pausa { width: 44px; min-height: 44px; right: 4px; } #som { right: 50px; bottom: 6px; } #aviso { right: 98px; } }
+@container (max-height: 330px) { #som, #pausa { width: 44px; min-height: 44px; right: 4px; } #som { right: 50px; bottom: 6px; } }
 h1 { overflow: hidden; text-overflow: ellipsis; }
 .lista button { white-space: normal; text-align: left; }
 .resumo b { width: auto; min-width: 46px; }
