@@ -16,7 +16,7 @@ button svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentC
 button svg.cheio { fill: currentColor; stroke: none; }
 .principal { background: var(--verde); border-color: var(--verde); color: var(--escuro); }
 
-.app { height: 100vh; height: 100dvh; max-width: 480px; margin: 0 auto; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; gap: 8px;
+.app { height: 100vh; height: 100dvh; max-width: 480px; margin: 0 auto; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto; gap: 8px;
   padding: calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left)); }
 .topo { display: flex; align-items: center; gap: 10px; }
 .topo img { margin-left: 4px; }
@@ -61,7 +61,7 @@ h1 { font-size: 17px; margin: 0; flex: 1; white-space: nowrap; }
 #som { bottom: 58px; }
 #som[aria-pressed=false] { color: var(--suave); }
 /* Fica por cima da linha do histórico, fora do mapa, para não tapar luz nem nome de ponto. */
-#antes, #aviso { grid-row: 4; grid-column: 1; }
+#antes, #aviso { grid-row: 5; grid-column: 1; }
 #aviso { z-index: 4; align-self: end; margin-top: -60px; display: flex; align-items: center; gap: 6px; background: #f2fbfa; color: var(--escuro); border-radius: 14px; padding: 2px 4px 2px 12px; font-size: 13.5px; line-height: 1.25; box-shadow: 0 6px 20px #0008; }
 #aviso span { flex: 1; }
 #aviso button { background: none; border: 0; color: #00614a; padding: 0 8px; min-height: 44px; text-decoration: underline; }
@@ -121,8 +121,8 @@ dialog .mensagem { white-space: pre-line; background: #f0f5f5; border-radius: 14
   .cidade { font-size: 12.5px; gap: 5px; padding-inline: 7px; } .luz .nome { padding-inline: 6px; } .luz small { font-size: 11px; margin-left: 3px; } .luz[data-ponto=acesso] { left: 26%; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
-  .app { max-width: none; grid-template-columns: 284px minmax(0, 1fr); grid-template-rows: auto auto auto 1fr auto; column-gap: 12px; }
-  .mapa { grid-area: 1 / 2 / 6 / 3; } .topo, .filtros, #antes, .acoes, footer { grid-column: 1; } #antes, #aviso { grid-row: 3; } .acoes { align-self: end; }
+  .app { max-width: none; grid-template-columns: 284px minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr auto; column-gap: 12px; }
+  .mapa { grid-area: 1 / 2 / 7 / 3; } .topo, .filtros, #frase, #antes, .acoes, footer { grid-column: 1; } #antes, #aviso { grid-row: 4; } .acoes { align-self: end; }
   .topo { gap: 6px; } h1 { font-size: 16px; } #instalar { padding: 0 8px; font-size: 13px; } .topo img { width: 26px; } .acoes { grid-template-columns: 1.25fr 1fr 46px; gap: 6px; } .acoes button { font-size: 13.5px; gap: 5px; padding: 0 4px; } footer { font-size: 12px; }
   .modos button[aria-pressed=true] { flex: 1; } .modos button[aria-pressed=true] span { display: none; }
   dialog { border-radius: 24px; margin: auto; }
@@ -258,3 +258,24 @@ dialog .miudo { font-size: 13px; margin: 6px 0 0; }
 /* ---------- Ajustes ---------- */
 dialog:not(.compacta) .folha-topo { margin-bottom: 8px; }
 @media (max-width: 345px) { .app h1 { font-size: 14px; letter-spacing: -.3px; } .topo img { width: 28px; } .caminho { grid-template-columns: minmax(0, 1fr) repeat(3, 46px); } }
+
+/* ---------- A resposta em uma frase ---------- */
+#frase { min-height: 48px; padding: 3px 12px; gap: 10px; justify-content: flex-start; text-align: left; border: 0; border-radius: 14px; background: var(--c); color: var(--escuro); }
+#frase[data-cor=nada] { background: var(--painel); color: var(--texto); }
+#frase[data-cor=verde] { --c: var(--verde); } #frase[data-cor=amarelo] { --c: var(--amarelo); } #frase[data-cor=vermelho] { --c: var(--vermelho); }
+#frase[data-fase=fraca] { background: color-mix(in srgb, var(--c) 45%, var(--painel)); color: #fff; }
+#frase svg { width: 28px; height: 28px; stroke-width: 3; }
+#frase b, #frase small { display: block; overflow: hidden; text-overflow: ellipsis; }
+#frase b { font-size: 20px; line-height: 1.2; } #frase small { font-size: 13px; line-height: 1.25; font-weight: 600; }
+@media (max-width: 345px) { #frase { min-height: 44px; padding-inline: 10px; } #frase b { font-size: 18px; } #frase small { font-size: 12.5px; } }
+@media (orientation: landscape) and (max-height: 520px) { #frase { min-height: 42px; padding-inline: 10px; } #frase b { font-size: 16.5px; } #frase small { font-size: 12px; } #frase svg { width: 22px; height: 22px; } }
+@media (max-height: 600px) and (orientation: portrait) { .app { gap: 6px; } .acoes button { min-height: 46px; } }
+/* Mapa baixo: nome e idade na mesma linha, para uma luz não cobrir a outra. */
+@container (max-height: 285px) and (max-width: 420px) {
+  .luz .nome { font-size: 12px; line-height: 18px; padding: 0 6px; margin-top: 5px; white-space: nowrap; display: block; } .luz .nome small { display: inline; font-size: 11px; margin-left: 4px; }
+  .luz .cor { width: 40px; height: 40px; } .luz[data-ponto=esquerda], .luz[data-ponto=direita] { top: 24%; } .luz[data-ponto=ponte] { left: 78%; top: 54%; } .luz[data-ponto=acesso] { left: 25%; top: 70%; }
+  .cidade { font-size: 12px; padding: 1px 9px; } .norte { top: 3px; } .sul { bottom: 3px; }
+}
+/* Tela muito baixa: o mapa precisa do espaço, e as luzes já dizem o mesmo. */
+@media (max-height: 500px) and (orientation: portrait) { #frase { display: none; } .mapa { grid-row: 4; } .acoes { grid-row: 6; } footer { grid-row: 7; } .app { grid-template-rows: auto auto 0 minmax(0, 1fr) auto auto auto; } }
+@media (orientation: landscape) and (max-height: 520px) { .app h1 { font-size: 14px; letter-spacing: -.3px; } }

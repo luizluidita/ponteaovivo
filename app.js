@@ -30,12 +30,19 @@
   };
   const CIDADES = { foz: ['b-br', 'Foz do Iguaçu'], cde: ['b-py', 'Ciudad del Este'] };
 
+  // Os textos daqui para baixo são em português; el(), rotulo() e escrever() mostram no idioma escolhido.
+  const { tr } = idioma;
+  idioma.traduzirPagina();
+  idioma.guardar();
   const $ = id => document.getElementById(id);
   const el = (tag, props = {}, ...filhos) => {
     const e = Object.assign(document.createElement(tag), props);
-    e.append(...filhos);
+    if (props.textContent !== undefined) e.textContent = tr(props.textContent);
+    e.append(...filhos.map(tr));
     return e;
   };
+  const rotulo = (e, texto) => e.setAttribute('aria-label', tr(texto));
+  const escrever = (e, texto) => { e.textContent = tr(texto); };
   const icone = (nome, classe) => {
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     const u = document.createElementNS('http://www.w3.org/2000/svg', 'use');
@@ -287,10 +294,10 @@
   let relogioAviso;
   // acao: [nome do botão, o que fazer], no lugar do "Desfazer".
   function avisar(texto, comDesfazer, acao = null) {
-    $('aviso-texto').textContent = texto;
+    escrever($('aviso-texto'), texto);
     $('aviso-acao').hidden = !acao;
     if (acao) {
-      $('aviso-acao').textContent = acao[0];
+      escrever($('aviso-acao'), acao[0]);
       $('aviso-acao').onclick = () => { $('aviso').hidden = true; acao[1](); };
     }
     $('desfazer').hidden = !comDesfazer;
@@ -329,12 +336,13 @@
   let falaAtual = null; // guardada para o navegador não descartar a fala antes do fim
   function falar(frase, semEscolher = false) {
     if (!comSom || !comVoz || document.hidden || !window.speechSynthesis) return;
-    const fala = new SpeechSynthesisUtterance(frase);
-    fala.lang = 'pt-BR';
-    const vozes = speechSynthesis.getVoices().filter(v => /^pt/i.test(v.lang));
+    const fala = new SpeechSynthesisUtterance(tr(frase));
+    const es = idioma.atual === 'es';
+    fala.lang = es ? 'es-US' : 'pt-BR'; // es-US: o espanhol da América Latina que o Android costuma ter
+    const vozes = speechSynthesis.getVoices().filter(v => (es ? /^es/i : /^pt/i).test(v.lang));
     // O celular pode listar uma voz que não está instalada: se ela falhar, tenta uma vez com a voz padrão.
     if (!semEscolher) {
-      fala.voice = vozes.find(v => /^pt[-_]BR/i.test(v.lang)) || vozes[0] || null;
+      fala.voice = vozes.find(v => (es ? /^es[-_](PY|AR|419|US|MX)/i : /^pt[-_]BR/i).test(v.lang)) || vozes[0] || null;
       fala.onerror = e => { if (fala === falaAtual && !['canceled', 'interrupted', 'not-allowed'].includes(e.error)) falar(frase, true); };
     }
     fala.rate = 1.05;
@@ -476,7 +484,7 @@
   function mostrarSom() {
     $('som').replaceChildren(icone(comSom ? 'i-som' : 'i-mudo'));
     $('som').setAttribute('aria-pressed', comSom);
-    $('som').setAttribute('aria-label', comSom ? 'Sons ligados. Tocar para silenciar' : 'Sons desligados. Tocar para ligar');
+    rotulo($('som'), comSom ? 'Sons ligados. Tocar para silenciar' : 'Sons desligados. Tocar para ligar');
   }
   function trocarSom() {
     comSom = !comSom;
@@ -693,7 +701,7 @@
     const novos = (await listaAvisos.ler()).itens.filter(a => !a.lido).length;
     $('sino-conta').hidden = !novos;
     $('sino-conta').textContent = novos > 9 ? '9+' : novos;
-    $('sino').setAttribute('aria-label', novos ? `Notificações: ${novos} ${novos === 1 ? 'nova' : 'novas'}` : 'Notificações');
+    rotulo($('sino'), novos ? `Notificações: ${novos} ${novos === 1 ? 'nova' : 'novas'}` : 'Notificações');
     if (folhaViva === folhaAvisosViva && novos) folhaAvisos();
   }
   const registrar = aviso => listaAvisos.juntar(aviso).then(atualizarSino);
@@ -870,7 +878,7 @@
 
   function desenhar() {
     $('sentido-texto').textContent = nomeSentido(vista.sentido);
-    $('sentido').setAttribute('aria-label', `Sentido ${nomeSentido(vista.sentido)}. Tocar para inverter`);
+    rotulo($('sentido'), `Sentido ${nomeSentido(vista.sentido)}. Tocar para inverter`);
     document.querySelectorAll('[data-modo]').forEach(b => b.setAttribute('aria-pressed', b.dataset.modo === vista.modo));
 
     const [destino, origem] = vista.sentido === 'foz' ? ['foz', 'cde'] : ['cde', 'foz'];
@@ -909,15 +917,41 @@
       const detalhe = s.fase === 'nada' ? el('small', { textContent: policia ? 'só polícia' : COMPARTILHA && ligado === null ? 'buscando…' : 'sem relato' })
         : el('small', { textContent: idade(s.t) });
       b.replaceChildren(cor, el('span', { className: 'nome' }, p.nome, detalhe));
-      b.setAttribute('aria-label', `${p.nome}: ` + (s.fase === 'nada' ? 'sem relato agora' : `${SIGNIFICADO[s.cor].toLowerCase()}, ${pessoas(s.n)}, ${idade(s.t)}`) +
+      rotulo(b, `${p.nome}: ` + (s.fase === 'nada' ? 'sem relato agora' : `${SIGNIFICADO[s.cor].toLowerCase()}, ${pessoas(s.n)}, ${idade(s.t)}`) +
         (s.outra ? `, opiniões divididas com ${SIGNIFICADO[s.outra].toLowerCase()}` : '') + (fila ? `, fila de ${fila.valor}` : '') +
         (policia ? `, polícia marcada por ${pessoas(policia)}` : '') + '. Tocar para ver e marcar');
     });
-    if (COMPARTILHA) $('teste').textContent = ligado ? 'Ao vivo' : ligado === null ? 'Conectando…' : 'Sem conexão';
+    if (COMPARTILHA) escrever($('teste'), ligado ? 'Ao vivo' : ligado === null ? 'Conectando…' : 'Sem conexão');
+    desenharFrase();
     desenharPedido();
     desenharAntes();
     desenharVeiculos();
     if ($('folha').open) folhaViva?.();
+  }
+
+  // A resposta em uma frase, em cima do mapa: o ponto mais travado deste caminho e onde é. Tocar mostra todos os caminhos.
+  function desenharFrase() {
+    const b = $('frase');
+    const s = piorPonto(vista);
+    b.dataset.cor = s.cor;
+    b.dataset.fase = s.fase || 'nada';
+    let grande;
+    let miudo;
+    if (s.cor === 'nada') {
+      grande = !COMPARTILHA || ligado ? 'Ninguém marcou na última hora' : ligado === null ? 'Buscando informações…' : 'Sem conexão com a internet';
+      miudo = !COMPARTILHA || ligado ? 'Toque numa luz e conte como está' : '';
+    } else {
+      const iguais = comRelato(vista).filter(x => x.cor === s.cor);
+      grande = SIGNIFICADO[s.cor] + (s.fila ? `, fila de ${s.fila === '3h+' ? '3h+' : FILAS.find(f => f[1] === s.fila)[0]}` : '');
+      // A fila é só dos pontos que a têm: os outros com a mesma cor aparecem à parte.
+      const daFila = s.fila ? iguais.filter(x => x.fila === s.fila) : iguais;
+      const resto = iguais.filter(x => !daFila.includes(x));
+      const nomes = lista => lista.map(x => x.p.nome).join(', ');
+      miudo = (daFila.length === pontos().length ? 'Em todos os pontos' : nomes(daFila)) +
+        (resto.length ? `. Também: ${nomes(resto)}` : `, ${idade(s.t)}`) + (s.fase === 'fraca' ? ' (pode ter mudado)' : '');
+    }
+    b.replaceChildren(icone('i-' + s.cor), el('span', {}, el('b', { textContent: grande }), ...(miudo ? [el('small', { textContent: miudo })] : [])));
+    rotulo(b, `${nomeTela(vista)}: ${grande}. ${miudo ? `${miudo}. ` : ''}Tocar para ver todos os caminhos`);
   }
 
   // Uma linha embaixo do mapa: as duas últimas situações. O resto aparece ao tocar.
@@ -928,8 +962,8 @@
     const texto = historico ? `Sem relatos nas últimas ${HORAS_HISTORICO} horas` : historicoFalhou ? 'Histórico indisponível agora' : 'Buscando o histórico…';
     b.replaceChildren(icone('i-relogio'), ...(ultimos.length
       ? ultimos.flatMap((p, i) => [...(i ? ['→'] : []), el('span', {}, bola(p.cor), el('b', { textContent: SIGNIFICADO[p.cor] }), hora(p.t))])
-      : [texto]), el('span', { className: 'seta', textContent: '›' }));
-    b.setAttribute('aria-label', `O que aconteceu antes: ${ultimos.length ? ultimos.map(p => `${SIGNIFICADO[p.cor].toLowerCase()} às ${hora(p.t)}`).join(', depois ') : texto}. Tocar para ver tudo`);
+      : [tr(texto)]), el('span', { className: 'seta', textContent: '›' }));
+    rotulo(b, `O que aconteceu antes: ${ultimos.length ? ultimos.map(p => `${SIGNIFICADO[p.cor].toLowerCase()} às ${hora(p.t)}`).join(', depois ') : texto}. Tocar para ver tudo`);
   }
 
   // Um lugar só, no rodapé: pedir, ver que o meu pedido está ativo ou responder a quem pediu.
@@ -938,18 +972,18 @@
     const meu = Boolean(meuPedido());
     const b = $('pedir');
     b.dataset.estado = meu ? 'meu' : n ? 'outros' : 'livre';
-    $('pedir-texto').textContent = meu ? (n > 1 ? `Você e mais ${n - 1} pediram` : `Você pediu, até ${hora(meuPedido().t + VALE_PEDIDO)}`)
-      : n ? `${n} ${n === 1 ? 'pede' : 'pedem'} atualização` : 'Pedir atualização';
+    escrever($('pedir-texto'), meu ? (n > 1 ? `Você e mais ${n - 1} pediram` : `Você pediu, até ${hora(meuPedido().t + VALE_PEDIDO)}`)
+      : n ? `${n} ${n === 1 ? 'pede' : 'pedem'} atualização` : 'Pedir atualização');
     // Bolinha nos botões de sentido e modo: há pedido em outra tela.
     const ha = onde => pedidos(onde).some(v => v.quem !== 'eu');
     const outro = vista.sentido === 'foz' ? 'cde' : 'foz';
     const noOutro = Object.keys(MODOS).some(modo => ha({ sentido: outro, modo }));
     $('sentido').classList.toggle('com-pedido', noOutro);
-    if (noOutro) $('sentido').setAttribute('aria-label', `${$('sentido').getAttribute('aria-label')}. Há pedido de atualização no outro sentido`);
+    if (noOutro) rotulo($('sentido'), `Sentido ${nomeSentido(vista.sentido)}. Tocar para inverter. Há pedido de atualização no outro sentido`);
     document.querySelectorAll('[data-modo]').forEach(m => {
       const tem = m.dataset.modo !== vista.modo && ha({ ...vista, modo: m.dataset.modo });
       m.classList.toggle('com-pedido', tem);
-      m.setAttribute('aria-label', MODOS[m.dataset.modo] + (tem ? ', há pedido de atualização' : ''));
+      rotulo(m, MODOS[m.dataset.modo] + (tem ? ', há pedido de atualização' : ''));
     });
   }
 
@@ -1025,7 +1059,7 @@
     $('pausa').replaceChildren(icone(parado ? 'i-tocar' : 'i-pausa'));
     document.querySelector('.mapa').classList.toggle('pausado', parado);
     fitas.forEach(f => (parado ? f.pause() : f.play()));
-    $('pausa').setAttribute('aria-label', parado ? 'Continuar animação' : 'Pausar animação');
+    rotulo($('pausa'), parado ? 'Continuar animação' : 'Pausar animação');
   }
 
   /* ---------- Folhas ---------- */
@@ -1040,7 +1074,7 @@
     folhaViva = null;
     abriuEm = performance.now();
     $('folha').classList.remove('compacta');
-    $('folha-titulo').textContent = titulo;
+    escrever($('folha-titulo'), titulo);
     $('folha-corpo').replaceChildren(...conteudo);
     if (!$('folha').open) $('folha').showModal();
     $('folha').scrollTop = 0;
@@ -1132,7 +1166,7 @@
       const b = botao('', '', fazer(acao));
       b.dataset.cor = tom;
       b.setAttribute('aria-pressed', marcada);
-      b.append(el('span', { className: 'disco' }, desenho), nome);
+      b.append(el('span', { className: 'disco' }, desenho), tr(nome));
       return b;
     };
     const partes = [el('p', { className: 'relato', textContent: relato })];
@@ -1159,7 +1193,7 @@
       const html = lista => lista.map(e => e.outerHTML).join('');
       const [linha, ...resto] = $('folha-corpo').children;
       if (html(resto) === html(partes.slice(1))) {
-        if (linha.textContent !== relato) linha.textContent = relato;
+        if (linha.textContent !== tr(relato)) escrever(linha, relato);
         return;
       }
       mudouSozinha = performance.now();
@@ -1195,11 +1229,11 @@
     const ir = novo => { vista = { ...vista, ...novo }; folhaViva = null; salvar(); desenhar(); refazer(); };
     const troca = botao(nomeSentido(vista.sentido), '', () => ir({ sentido: vista.sentido === 'foz' ? 'cde' : 'foz' }));
     troca.append(icone('i-troca'));
-    troca.setAttribute('aria-label', `Sentido ${nomeSentido(vista.sentido)}. Tocar para inverter`);
+    rotulo(troca, `Sentido ${nomeSentido(vista.sentido)}. Tocar para inverter`);
     return el('div', { className: 'caminho' }, troca, ...Object.keys(MODOS).map(modo => {
       const b = botao('', '', () => ir({ modo }));
       b.append(icone('i-' + modo));
-      b.setAttribute('aria-label', MODOS[modo]);
+      rotulo(b, MODOS[modo]);
       b.setAttribute('aria-pressed', modo === vista.modo);
       return b;
     }));
@@ -1221,7 +1255,7 @@
         const b = botao(SIGNIFICADO[cor], '', refazer(() => marcar(p, cor)));
         b.dataset.cor = cor;
         b.setAttribute('aria-pressed', minha === cor);
-        b.setAttribute('aria-label', `${p.nome}: ${SIGNIFICADO[cor].toLowerCase()}`);
+        rotulo(b, `${p.nome}: ${SIGNIFICADO[cor].toLowerCase()}`);
         return b;
       }));
     });
@@ -1270,7 +1304,13 @@
   }
 
   function folhaMenu() {
-    const lista = el('div', { className: 'lista' },
+    const outro = idioma.atual === 'es' ? 'pt' : 'es';
+    const desfazerUltima = botao('Desfazer última marcação', '', () => { fechar(); desfazer(); });
+    desfazerUltima.disabled = !desfeitos.length;
+    const trocaIdioma = botao('', '', async () => { await idioma.escolher(outro); location.reload(); }); // as marcações estão guardadas e seguem depois de recarregar
+    trocaIdioma.textContent = outro === 'es' ? 'Español' : 'Português'; // cada idioma com o próprio nome
+    trocaIdioma.lang = outro;
+    const lista = el('div', { className: 'lista' }, trocaIdioma,
       botao(dados.emCurso ? 'Travessia em andamento' : 'Registrar travessia', '', folhaTravessia),
       botao('Horários', '', folhaHorarios),
       botao('Resumo da ponte', '', folhaResumo),
@@ -1278,7 +1318,7 @@
       botao('Sons de alerta', '', folhaSons),
       botao('Notificações', '', () => folhaAvisos()),
       botao('Enviar no WhatsApp', '', enviarWhatsApp),
-      botao('Desfazer última marcação', '', () => { fechar(); desfazer(); }),
+      desfazerUltima,
       botao('Como ler as luzes', '', folhaCores),
       botao('Limpar minhas marcações desta tela', '', () => {
         fechar();
@@ -1286,7 +1326,6 @@
         if (!dados.votos.some(v => v.quem === 'eu' && daqui.includes(v.k))) return avisar('Você não tem marcações nesta tela', false);
         alterar('Suas marcações desta tela foram limpas', () => { dados.votos = dados.votos.filter(v => v.quem !== 'eu' || !daqui.includes(v.k)); });
       }));
-    [...lista.children].find(b => b.textContent.startsWith('Desfazer')).disabled = !desfeitos.length;
     abrir('Mais opções', lista);
   }
 
@@ -1359,7 +1398,7 @@
   // A polícia fica de fora do texto de propósito: a mensagem fala só do trânsito.
   function textoWhatsApp() {
     const linhas = comRelato(vista).map(s => `• ${s.p.nome}: ${SIGNIFICADO[s.cor].toLowerCase()}${s.fila ? `, fila de ${s.fila}` : ''} (às ${hora(s.t)})`);
-    return linhas.length && [`*Ponte da Amizade*, ${nomeSentido(vista.sentido)}, ${MODOS[vista.modo].toLowerCase()}`, ...linhas].join('\n');
+    return linhas.length && tr([`*Ponte da Amizade*, ${nomeSentido(vista.sentido)}, ${MODOS[vista.modo].toLowerCase()}`, ...linhas].join('\n'));
   }
 
   function enviarWhatsApp() {
@@ -1556,6 +1595,7 @@
   $('pedir').addEventListener('click', tocarPedido);
   $('sino').addEventListener('click', () => folhaAvisos());
   $('antes').addEventListener('click', folhaAntes);
+  $('frase').addEventListener('click', folhaResumo);
   $('menu').addEventListener('click', folhaMenu);
   $('desfazer').addEventListener('click', desfazer);
   $('som').addEventListener('click', trocarSom);

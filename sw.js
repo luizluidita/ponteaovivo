@@ -1,8 +1,8 @@
 // Rede primeiro, para receber versões novas; o cache entra quando não há internet ou ela não responde.
-importScripts('avisos.js');
-const CACHE = 'ponte-ao-vivo-v23';
+importScripts('idioma.js', 'avisos.js');
+const CACHE = 'ponte-ao-vivo-v24';
 const ESPERA = 3000;
-const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'avisos.js', 'manifest.webmanifest', 'icones/marca.svg', 'icones/icone.svg', 'icones/icone-192.png'];
+const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'idioma.js', 'avisos.js', 'manifest.webmanifest', 'icones/marca.svg', 'icones/icone.svg', 'icones/icone-192.png'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS.map(a => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
@@ -27,9 +27,11 @@ self.addEventListener('push', e => {
   const a = e.data?.json() || {};
   const titulo = a.titulo || 'Ponte ao Vivo';
   e.waitUntil((async () => {
+    const { tr } = self.idioma;
+    const es = await self.idioma.lerNoCache() === 'es'; // nunca falha: sem escolha guardada, vale o idioma do aparelho
     // Mostrar vem primeiro: nada pode impedir a notificação de aparecer.
-    await self.registration.showNotification(titulo, {
-      body: a.corpo, tag: a.tag, renotify: Boolean(a.tag), lang: 'pt-BR', icon: 'icones/icone-192.png', badge: 'icones/selo-96.png',
+    await self.registration.showNotification(tr(titulo), {
+      body: tr(a.corpo), tag: a.tag, renotify: Boolean(a.tag), lang: es ? 'es' : 'pt-BR', icon: 'icones/icone-192.png', badge: 'icones/selo-96.png',
       vibrate: [200, 100, 200], data: { tela: a.tela, tipo: a.tipo },
     });
     await self.listaAvisos.juntar({ tipo: a.tipo, titulo, corpo: a.corpo, tela: a.tela });
