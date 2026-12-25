@@ -1069,7 +1069,7 @@
   // Se a luz ficou de outra cor, diz por quê: sem isso, parece que a marcação falhou.
   const efeito = (p, cor) => {
     const s = situacao(p.id);
-    return s.cor === cor ? `Vale até ${hora(agora() + VALE)}` : `A maioria diz ${SIGNIFICADO[s.cor].toLowerCase()}`;
+    return s.cor === cor ? `Vale até ${hora(agora() + VALE)}` : `As marcações mais novas dizem ${SIGNIFICADO[s.cor].toLowerCase()}`;
   };
   function marcar(p, cor) {
     const esperando = pedidos().filter(v => v.quem !== 'eu').length;
@@ -1107,12 +1107,13 @@
     // A situação em uma linha; com opiniões diferentes, os votos dos 20 min aparecem no lugar da idade.
     const divididos = s.contagem.length > 1;
     let relato = 'Trânsito sem relato';
-    if (divididos) relato = `${SIGNIFICADO[s.cor]} agora`;
+    // Se a contagem dos 20 min aponta outra cor, diz de onde veio esta.
+    if (divididos) relato = SIGNIFICADO[s.cor] + (s.contagem.some(c => c.n > s.n) ? ', pelas marcações mais novas' : ' agora');
     else if (s.fase !== 'nada') relato = `${SIGNIFICADO[s.cor]}, ${idade(s.t)}, ${pessoas(s.n)}` + (s.fase === 'fraca' ? ' (pode ter mudado)' : '');
     else if (s.ultimo) relato = `Sem relato agora. Último: ${SIGNIFICADO[s.ultimo.valor].toLowerCase()}, ${quando(s.ultimo.t)}`;
     const filaNaLuz = filaVisivel(p.id)?.valor;
     if (filaNaLuz) relato += `, fila de ${filaNaLuz}`;
-    if (divididos) relato += `. Em 20 min: ${s.contagem.map(c => `${SIGNIFICADO[c.cor].toLowerCase()} ${c.n}`).join(', ')}`;
+    if (divididos) relato += `. Nos últimos 20 min: ${s.contagem.map(c => `${SIGNIFICADO[c.cor].toLowerCase()} ${c.n}`).join(', ')}`;
 
     // As opções acesas são as minhas: tocar de novo em uma delas tira a marcação.
     const minha = tipo => doTipo(p.id, tipo).find(v => v.quem === 'eu' && v.valor && agora() - v.t < VALE)?.valor;
@@ -1282,6 +1283,7 @@
       botao('Limpar minhas marcações desta tela', '', () => {
         fechar();
         const daqui = pontos().map(p => chave(p.id));
+        if (!dados.votos.some(v => v.quem === 'eu' && daqui.includes(v.k))) return avisar('Você não tem marcações nesta tela', false);
         alterar('Suas marcações desta tela foram limpas', () => { dados.votos = dados.votos.filter(v => v.quem !== 'eu' || !daqui.includes(v.k)); });
       }));
     [...lista.children].find(b => b.textContent.startsWith('Desfazer')).disabled = !desfeitos.length;
@@ -1299,7 +1301,7 @@
     if (!lista.length) return { cor: 'nada' };
     // Com dois pontos iguais, vale o relato mais recente.
     const pior = lista.reduce((a, b) => ((CORES.indexOf(b.cor) - CORES.indexOf(a.cor) || b.t - a.t) > 0 ? b : a));
-    return { ...pior, fila: FILAS.map(f => f[1]).filter(f => lista.some(s => s.fila === f)).at(-1) };
+    return { ...pior, fila: FILAS.map(f => f[1]).filter(f => lista.some(s => s.cor === pior.cor && s.fila === f)).at(-1) }; // a fila de um ponto lento não vai junto com o parado de outro
   }
 
   function folhaResumo() {
