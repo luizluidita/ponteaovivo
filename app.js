@@ -148,10 +148,6 @@
     dados.votos.push({ k, tipo, valor, quem, t });
   }
   const doTipo = (id, tipo, onde) => dados.votos.filter(v => v.k === chave(id, onde) && v.tipo === tipo && v.t <= agora()).sort((a, b) => b.t - a.t);
-  const ultimoValido = (id, tipo, onde) => {
-    const v = doTipo(id, tipo, onde)[0];
-    return v && agora() - v.t < VALE && v.valor ? v : null;
-  };
 
   // Polícia num ponto: quem confirma (dentro) e quem já disse que ela saiu (fora). Com uma confirmação só, um "saiu" basta;
   // com mais, são precisos dois, sem ninguém confirmar no meio. Quando acaba, a contagem recomeça do zero.
@@ -167,8 +163,14 @@
     return { n: dentro.length, faltam: dentro.length ? Math.min(SAIDAS, dentro.length) - fora.length : 0, minha: meu(dentro), disseQueSaiu: meu(fora) };
   }
 
-  // Fila só aparece com a luz em lento ou parado; com "fluindo" ou "sem relato" a luz se contradiz.
-  const filaVisivel = (id, onde) => (['amarelo', 'vermelho'].includes(situacao(id, onde).cor) ? ultimoValido(id, 'fila', onde) : null);
+  // A fila nunca contradiz a luz: parado mostra qualquer uma, lento só a de 30 min, fluindo ou sem relato nenhuma.
+  const filaCombina = (cor, fila) => cor === 'vermelho' || (cor === 'amarelo' && fila === '30m');
+  // Vale a mais nova que combina; "tirar a fila" (sem valor), se veio depois, vence.
+  const filaVisivel = (id, onde) => {
+    const { cor } = situacao(id, onde);
+    const v = doTipo(id, 'fila', onde).find(f => !f.valor || filaCombina(cor, f.valor));
+    return v?.valor && filaCombina(cor, v.valor) && agora() - v.t < VALE ? v : null;
+  };
 
   // Maioria das RECENTES marcações mais novas dos últimos 20 min (no empate, a mais recente), para a luz virar logo quando o trânsito muda.
   // O número ao lado da luz conta todas as dos 20 min com aquela cor. Sem ninguém nesse prazo, vale a última da hora.
@@ -224,6 +226,7 @@
       const fila = filaVisivel(id, onde);
       if (fila) ponto.fila = { valor: fila.valor, t: fila.t }; else delete ponto.fila;
     });
+    lista.forEach(m => Object.values(m.pontos).forEach(p => { if (p.cor && p.fila && !filaCombina(p.cor.valor, p.fila.valor)) delete p.fila; }));
     return lista;
   }
   // A história em poucos passos: o ponto mais travado de cada momento, juntando os seguidos de mesma cor.
