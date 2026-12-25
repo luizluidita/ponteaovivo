@@ -51,7 +51,7 @@ h1 { font-size: 17px; margin: 0; flex: 1; white-space: nowrap; }
 .luz[data-cor=nada] { --c: var(--nada); } .luz[data-cor=verde] { --c: var(--verde); } .luz[data-cor=amarelo] { --c: var(--amarelo); } .luz[data-cor=vermelho] { --c: var(--vermelho); }
 .luz[data-ponto=esquerda] { left: 25.5%; top: 22%; } .luz[data-ponto=direita] { left: 75%; top: 22%; }
 .luz[data-ponto=faixa], .luz[data-ponto=passarela] { left: 50%; top: 24%; }
-.luz[data-ponto=ponte] { left: 80.5%; top: 46%; } .luz[data-ponto=acesso] { left: 19.5%; top: 71%; }
+.luz[data-ponto=ponte] { left: 80.5%; top: 46%; } .luz[data-ponto=acesso] { left: 24%; top: 71%; }
 .luz .nome { background: var(--escuro); border-radius: 10px; padding: 2px 9px; font-size: 13.5px; line-height: 20px; }
 .luz small { color: var(--suave); font-weight: 500; font-size: 12px; margin-left: 5px; }
 .selo { position: absolute; top: -9px; height: 24px; min-width: 24px; padding: 0 5px; border-radius: 12px; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: #fff; color: var(--escuro); border: 2px solid var(--escuro); }
@@ -116,7 +116,7 @@ dialog .mensagem { white-space: pre-line; background: #f0f5f5; border-radius: 14
   .luz[data-ponto=esquerda], .luz[data-ponto=direita] { top: 19%; } .luz[data-ponto=ponte] { top: 51%; }
 }
 @container (max-width: 280px) {
-  .cidade { font-size: 12.5px; gap: 5px; padding-inline: 7px; } .luz .nome { padding-inline: 6px; } .luz small { font-size: 11px; margin-left: 3px; } .luz[data-ponto=acesso] { left: 21%; }
+  .cidade { font-size: 12.5px; gap: 5px; padding-inline: 7px; } .luz .nome { padding-inline: 6px; } .luz small { font-size: 11px; margin-left: 3px; } .luz[data-ponto=acesso] { left: 26%; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
   .app { max-width: none; grid-template-columns: 284px minmax(0, 1fr); grid-template-rows: auto auto auto 1fr auto; column-gap: 12px; }
