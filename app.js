@@ -160,6 +160,8 @@
     const saiu = lista.findIndex(v => !v.valor);
     return saiu < 0 ? lista.length : saiu;
   };
+  // A minha marcação deixa de contar quando alguém disse depois que a polícia saiu: aí o toque marca de novo.
+  const minhaPolicia = id => doTipo(id, 'policia').slice(0, quantosPolicia(id)).some(v => v.quem === 'eu');
 
   // Fila só aparece com a luz em lento ou parado; com "fluindo" ou "sem relato" a luz se contradiz.
   const filaVisivel = (id, onde) => (['amarelo', 'vermelho'].includes(situacao(id, onde).cor) ? ultimoValido(id, 'fila', onde) : null);
@@ -1076,6 +1078,7 @@
     const minha = tipo => doTipo(p.id, tipo).find(v => v.quem === 'eu' && v.valor && agora() - v.t < VALE)?.valor;
     const [cor, fila] = [minha('cor'), minha('fila')];
     const policia = quantosPolicia(p.id);
+    const policiaMinha = minhaPolicia(p.id);
     if (policia) relato += `. Polícia: ${pessoas(policia)}`;
     const fazer = acao => () => {
       const lugar = [...$('folha-corpo').querySelectorAll('button')].indexOf(document.activeElement);
@@ -1099,10 +1102,10 @@
     filas.classList.add('filas');
     filas.prepend(el('span', { textContent: 'Fila' }));
     partes.push(el('div', { className: 'operacoes' },
-      situar('vermelho'), opcao('policia', icone('i-sirene'), 'Polícia', Boolean(minha('policia')), () => (minha('policia') ? tirar(p, ['policia'], 'sua marcação de polícia foi tirada') : marcarPolicia(p, true))), situar('amarelo'), situar('verde')), filas);
-    const tenho = cor || fila || minha('policia');
+      situar('vermelho'), opcao('policia', icone('i-sirene'), 'Polícia', policiaMinha, () => (policiaMinha ? tirar(p, ['policia'], 'sua marcação de polícia foi tirada') : marcarPolicia(p, true))), situar('amarelo'), situar('verde')), filas);
+    const tenho = cor || fila || policiaMinha;
     if (tenho) partes.push(el('p', { className: 'dica', textContent: 'Marcou sem querer? Toque de novo para tirar.' }));
-    const outrosViram = policia && !minha('policia'); // marcar de novo confirma; dizer que saiu é outro botão
+    const outrosViram = policia && !policiaMinha; // marcar de novo confirma; dizer que saiu é outro botão
     if (mudouNoCartao || tenho || outrosViram) {
       const fim = el('div', { className: 'fim' });
       if (tenho) fim.append(botao('Tirar tudo que marquei', 'apagar', fazer(() => tirar(p, ['cor', 'fila', 'policia'], 'suas marcações foram tiradas'))));
@@ -1220,7 +1223,7 @@
     abrir('Polícia', el('p', { textContent: 'Marque só a fiscalização na ponte ou na aduana que deixa a fila mais lenta. Não use para avisar de blitz.' }),
       el('p', { textContent: 'Toque no local para marcar ou confirmar. Toque de novo para tirar a sua marcação. Se a polícia já foi embora, toque na luz do mapa e em "Polícia saiu".' }),
       escolha(pontos().map(p => {
-        const minha = doTipo(p.id, 'policia').some(v => v.quem === 'eu' && v.valor && agora() - v.t < VALE);
+        const minha = minhaPolicia(p.id);
         const n = quantosPolicia(p.id);
         return [[p, minha], p.nome + (n ? ` (${n})` : '') + (minha ? ' ✓' : '')];
       }), null, ([p, minha]) => {
