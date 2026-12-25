@@ -153,6 +153,14 @@
     return v && agora() - v.t < VALE && v.valor ? v : null;
   };
 
+  // Quantos aparelhos confirmam a polícia ali, desde a última vez que alguém disse que ela saiu.
+  const quantosPolicia = (id, onde) => {
+    if (!ultimoValido(id, 'policia', onde)) return 0;
+    const lista = doTipo(id, 'policia', onde).filter(v => agora() - v.t < VALE);
+    const saiu = lista.findIndex(v => !v.valor);
+    return saiu < 0 ? lista.length : saiu;
+  };
+
   // Fila só aparece com a luz em lento ou parado; com "fluindo" ou "sem relato" a luz se contradiz.
   const filaVisivel = (id, onde) => (['amarelo', 'vermelho'].includes(situacao(id, onde).cor) ? ultimoValido(id, 'fila', onde) : null);
 
@@ -543,7 +551,7 @@
     desenhar();
   }
 
-  /* Quantos celulares estão com o app na tela agora e quantos marcaram algo na última hora, contando com este. Se falhar, o número some: melhor nada do que um número velho. */
+  /* Quantos celulares estão com o app na tela agora e quantos marcaram algo na última hora, contando com este. Aparece no cartão "Ao vivo". Se falhar, some: melhor nada do que um número velho. */
   const CADA_PRESENCA = 30000;
   let presentes = null; // { agora, marcaram }
   let presencaEm = -Infinity;
@@ -555,7 +563,6 @@
     const n = await chamar('presenca', {}).catch(() => null);
     if (vez !== vezPresenca) return; // já houve outra chamada ou a pessoa saiu do app
     presentes = n;
-    desenharPresentes();
     if (folhaViva === folhaConexaoViva) folhaConexao();
   }
   function sairDaPresenca() {
@@ -563,15 +570,6 @@
     vezPresenca++;
     chamar('presenca', { p_saiu: true }).catch(() => {}); // sem internet, deixa de contar sozinho em pouco tempo
   }
-  function desenharPresentes() {
-    const b = $('presentes');
-    b.hidden = !presentes;
-    if (!presentes) return;
-    const n = presentes.marcaram;
-    b.replaceChildren(icone('i-gente'), String(n));
-    b.setAttribute('aria-label', `${pessoas(n)} ${n === 1 ? 'marcou' : 'marcaram'} na última hora. Tocar para saber mais`);
-  }
-
   async function sincronizar() {
     if (!COMPARTILHA) return;
     if (enviando) { agendarEnvio(); return; }
@@ -834,6 +832,9 @@
 
   /* ---------- Tela ---------- */
 
+  // Bonequinho com número, encostado no que foi marcado: um na luz do trânsito, outro na sirene.
+  const quantos = (n, classe) => el('span', { className: `quantos ${classe}` }, icone('i-gente'), String(n));
+
   function desenhar() {
     $('sentido-texto').textContent = nomeSentido(vista.sentido);
     $('sentido').setAttribute('aria-label', `Sentido ${nomeSentido(vista.sentido)}. Tocar para inverter`);
@@ -858,25 +859,26 @@
     pontos().forEach((p, i) => {
       const s = situacao(p.id);
       const fila = filaVisivel(p.id);
-      const policia = ultimoValido(p.id, 'policia');
+      const policia = quantosPolicia(p.id);
       const b = area.children[i];
       b.dataset.cor = s.cor;
       b.dataset.fase = s.fase;
       b.style.setProperty('--resta', s.t === undefined ? '0%' : `${Math.round((1 - (agora() - s.t) / VALE) * 100)}%`);
       const cor = el('span', { className: 'cor' }, icone('i-' + s.cor));
       if (fila) cor.append(el('span', { className: 'selo f', textContent: fila.valor }));
-      if (policia) cor.append(el('span', { className: 'selo p' }, icone('i-sirene')));
+      if (policia) cor.append(el('span', { className: 'selo p' }, icone('i-sirene')), quantos(policia, 'da-policia'));
+      if (s.fase !== 'nada') cor.append(quantos(s.n, 'do-transito'));
       if (s.outra) {
         const o = el('span', { className: 'outra' }, icone('i-' + s.outra));
         o.style.setProperty('--o', `var(--${s.outra})`);
         cor.append(o);
       }
       const detalhe = s.fase === 'nada' ? el('small', { textContent: 'sem relato' })
-        : el('small', {}, idade(s.t), icone('i-gente'), String(s.n));
+        : el('small', { textContent: idade(s.t) });
       b.replaceChildren(cor, el('span', { className: 'nome' }, p.nome, detalhe));
       b.setAttribute('aria-label', `${p.nome}: ` + (s.fase === 'nada' ? 'sem relato agora' : `${SIGNIFICADO[s.cor].toLowerCase()}, ${pessoas(s.n)}, ${idade(s.t)}`) +
         (s.outra ? `, opiniões divididas com ${SIGNIFICADO[s.outra].toLowerCase()}` : '') + (fila ? `, fila de ${fila.valor}` : '') +
-        (policia ? ', polícia no local' : '') + '. Tocar para ver e marcar');
+        (policia ? `, polícia marcada por ${pessoas(policia)}` : '') + '. Tocar para ver e marcar');
     });
     if (COMPARTILHA) $('teste').textContent = ligado ? 'Ao vivo' : ligado === null ? 'Conectando…' : 'Sem conexão';
     desenharPedido();
@@ -1063,18 +1065,18 @@
   function folhaLuz(p, sozinha = false) {
     const s = situacao(p.id);
     // A situação em uma linha; com opiniões diferentes, os votos aparecem no lugar da idade.
-    let relato = 'Ninguém marcou ainda';
+    let relato = 'Ninguém marcou o trânsito ainda';
     if (s.contagem.length > 1) relato = s.contagem.map(c => `${c.n} ${SIGNIFICADO[c.cor].toLowerCase()}`).join(', ');
     else if (s.fase !== 'nada') relato = `${SIGNIFICADO[s.cor]}, ${idade(s.t)}, ${pessoas(s.n)}` + (s.fase === 'fraca' ? ' (pode ter mudado)' : '');
     else if (s.ultimo) relato = `Sem relato agora. Último: ${SIGNIFICADO[s.ultimo.valor].toLowerCase()}, ${quando(s.ultimo.t)}`;
     const filaNaLuz = filaVisivel(p.id)?.valor;
     if (filaNaLuz) relato += `, fila de ${filaNaLuz}`;
-    const partes = [el('p', { className: 'relato', textContent: relato })];
 
     // As opções acesas são as minhas: tocar de novo em uma delas tira a marcação.
     const minha = tipo => doTipo(p.id, tipo).find(v => v.quem === 'eu' && v.valor && agora() - v.t < VALE)?.valor;
     const [cor, fila] = [minha('cor'), minha('fila')];
-    const policia = ultimoValido(p.id, 'policia');
+    const policia = quantosPolicia(p.id);
+    if (policia) relato += `. Polícia: ${pessoas(policia)}`;
     const fazer = acao => () => {
       const lugar = [...$('folha-corpo').querySelectorAll('button')].indexOf(document.activeElement);
       mudouNoCartao = true;
@@ -1090,18 +1092,21 @@
       b.append(el('span', { className: 'disco' }, desenho), nome);
       return b;
     };
+    const partes = [el('p', { className: 'relato', textContent: relato })];
     const situar = c => opcao(c, icone('i-' + c), SIGNIFICADO[c], cor === c,
       () => (cor === c ? tirar(p, ['cor', 'fila'], 'sua marcação foi tirada') : marcar(p, c))); // a fila sozinha ficaria numa luz sem relato
     const filas = escolha(FILAS.map(([, curto]) => [curto, curto]), fila, v => fazer(() => (fila === v ? tirar(p, ['fila'], 'sua fila foi tirada') : marcarFila(p, v)))());
     filas.classList.add('filas');
     filas.prepend(el('span', { textContent: 'Fila' }));
     partes.push(el('div', { className: 'operacoes' },
-      situar('vermelho'), opcao('policia', icone('i-sirene'), 'Polícia', Boolean(policia), () => marcarPolicia(p, !policia)), situar('amarelo'), situar('verde')), filas);
+      situar('vermelho'), opcao('policia', icone('i-sirene'), 'Polícia', Boolean(minha('policia')), () => (minha('policia') ? tirar(p, ['policia'], 'sua marcação de polícia foi tirada') : marcarPolicia(p, true))), situar('amarelo'), situar('verde')), filas);
     const tenho = cor || fila || minha('policia');
-    if (cor || fila || (policia && minha('policia'))) partes.push(el('p', { className: 'dica', textContent: 'Marcou sem querer? Toque de novo para tirar.' }));
-    if (mudouNoCartao || tenho) {
+    if (tenho) partes.push(el('p', { className: 'dica', textContent: 'Marcou sem querer? Toque de novo para tirar.' }));
+    const outrosViram = policia && !minha('policia'); // marcar de novo confirma; dizer que saiu é outro botão
+    if (mudouNoCartao || tenho || outrosViram) {
       const fim = el('div', { className: 'fim' });
       if (tenho) fim.append(botao('Tirar tudo que marquei', 'apagar', fazer(() => tirar(p, ['cor', 'fila', 'policia'], 'suas marcações foram tiradas'))));
+      if (outrosViram) fim.append(botao('Polícia saiu', '', fazer(() => marcarPolicia(p, false))));
       if (mudouNoCartao) fim.append(botao('Pronto', 'principal', fechar));
       partes.push(fim);
     }
@@ -1213,10 +1218,14 @@
 
   function folhaPolicia() {
     abrir('Polícia', el('p', { textContent: 'Marque só a fiscalização na ponte ou na aduana que deixa a fila mais lenta. Não use para avisar de blitz.' }),
-      el('p', { textContent: 'Toque no local para marcar. Toque de novo para tirar.' }),
-      escolha(pontos().map(p => [p, Boolean(ultimoValido(p.id, 'policia'))]).map(([p, tem]) => [[p, tem], p.nome + (tem ? ' ✓' : '')]), null, ([p, tem]) => {
+      el('p', { textContent: 'Toque no local para marcar ou confirmar. Toque de novo para tirar a sua marcação. Se a polícia já foi embora, toque na luz do mapa e em "Polícia saiu".' }),
+      escolha(pontos().map(p => {
+        const minha = doTipo(p.id, 'policia').some(v => v.quem === 'eu' && v.valor && agora() - v.t < VALE);
+        const n = quantosPolicia(p.id);
+        return [[p, minha], p.nome + (n ? ` (${n})` : '') + (minha ? ' ✓' : '')];
+      }), null, ([p, minha]) => {
         fechar();
-        marcarPolicia(p, !tem);
+        if (minha) tirar(p, ['policia'], 'sua marcação de polícia foi tirada'); else marcarPolicia(p, true);
       }));
   }
 
@@ -1505,7 +1514,6 @@
   $('policia').addEventListener('click', folhaPolicia);
   $('pedir').addEventListener('click', tocarPedido);
   $('sino').addEventListener('click', () => folhaAvisos());
-  $('presentes').addEventListener('click', folhaConexao);
   $('antes').addEventListener('click', folhaAntes);
   $('menu').addEventListener('click', folhaMenu);
   $('desfazer').addEventListener('click', desfazer);
