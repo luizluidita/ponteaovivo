@@ -166,7 +166,9 @@
   // Fila só aparece com a luz em lento ou parado; com "fluindo" ou "sem relato" a luz se contradiz.
   const filaVisivel = (id, onde) => (['amarelo', 'vermelho'].includes(situacao(id, onde).cor) ? ultimoValido(id, 'fila', onde) : null);
 
-  // Maioria dos últimos 20 min (no empate, a mais recente); sem ninguém nesse prazo, a última da hora.
+  // Maioria das RECENTES marcações mais novas dos últimos 20 min (no empate, a mais recente), para a luz virar logo quando o trânsito muda.
+  // O número ao lado da luz conta todas as dos 20 min com aquela cor. Sem ninguém nesse prazo, vale a última da hora.
+  const RECENTES = 5;
   function situacao(id, onde) {
     const todos = doTipo(id, 'cor', onde);
     const ultimo = todos[0] || null;
@@ -181,7 +183,8 @@
       const c = contar(vivos).find(x => x.cor === ultimo.valor);
       return { fase: 'fraca', cor: c.cor, n: c.n, t: c.t, ultimo, contagem: [c] };
     }
-    const contagem = contar(fortes);
+    const lider = contar(fortes.slice(0, RECENTES))[0].cor;
+    const contagem = contar(fortes).sort((a, b) => (b.cor === lider) - (a.cor === lider));
     const [c, outra] = contagem;
     const total = fortes.length;
     return { fase: 'forte', cor: c.cor, n: c.n, t: c.t, ultimo, contagem, outra: outra && outra.n / total >= 1 / 3 ? outra.cor : null };
