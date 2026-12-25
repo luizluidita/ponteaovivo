@@ -243,3 +243,15 @@ dialog .miudo { font-size: 13px; margin: 6px 0 0; }
 @media (max-width: 345px) { #antes { padding: 0 8px; gap: 4px; font-size: 13px; } }
 @media (orientation: landscape) and (max-height: 520px) { #antes { padding: 0 6px; gap: 4px; font-size: 12.5px; } #antes > svg { display: none; } #antes > span { gap: 4px; } }
 @container (max-height: 330px) and (max-width: 330px) { .sul { left: 42%; } .luz[data-ponto=acesso] { top: 68%; } }
+
+/* ---------- Pessoas no app e marcando ---------- */
+/* Segunda linha do topo, na largura toda. */
+.topo { flex-wrap: wrap; row-gap: 2px; }
+#presentes { flex: 1 0 100%; justify-content: flex-start; gap: 6px; min-height: 28px; padding: 0 6px; border: 0; border-radius: 8px; background: none; font-size: 13.5px; font-weight: 500; color: var(--suave); }
+#presentes b { color: var(--verde); }
+#presentes::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--verde); animation: brilho 2.5s ease-in-out infinite; }
+#presentes span { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 345px) { #presentes { font-size: 12.5px; } }
+@media (orientation: landscape) and (max-height: 520px) { #presentes { min-height: 24px; font-size: 11.5px; gap: 4px; padding: 0 2px; } }
+@media (prefers-reduced-motion: reduce) { #presentes::before { animation: none; } }
+@media (max-width: 300px) { #presentes { font-size: 11.5px; gap: 4px; padding: 0 2px; } }

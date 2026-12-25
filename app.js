@@ -513,6 +513,7 @@
         await chamar('votar', { p_k: k, p_tipo: tipo, p_valor: tipo === 'policia' && novo[0] ? 'sim' : novo[0], p_ha: Math.max(0, Math.round((Date.now() - novo[1]) / 1000)) })
           .catch(e => { if (e.status !== 400) throw e; }); // recusada de vez: não trava as próximas
         enviados[id] = novo;
+        presencaEm = -Infinity; // a contagem de quem marcou mudou: busca já na próxima volta
         if (tipo === 'pedido') {
           const [sentido, modo] = k.split('/');
           registrar({ tipo: 'meu', titulo: 'Você pediu atualização', corpo: nomeTela({ sentido, modo }), tela: `${sentido}/${modo}`, t: novo[1], lido: true });
@@ -520,6 +521,7 @@
       } else {
         await chamar('apagar', { p_k: k, p_tipo: tipo });
         delete enviados[id];
+        presencaEm = -Infinity;
       }
       salvar();
     }));
@@ -539,6 +541,36 @@
       historicoFalhou = true;
     }
     desenhar();
+  }
+
+  /* Quantos celulares estão com o app na tela agora e quantos marcaram algo na última hora, contando com este. Se falhar, o número some: melhor nada do que um número velho. */
+  const CADA_PRESENCA = 30000;
+  let presentes = null; // { agora, marcaram }
+  let presencaEm = -Infinity;
+  let vezPresenca = 0;
+  async function marcarPresenca() {
+    if (!COMPARTILHA || document.hidden) return;
+    const vez = ++vezPresenca;
+    presencaEm = Date.now();
+    const n = await chamar('presenca', {}).catch(() => null);
+    if (vez !== vezPresenca) return; // já houve outra chamada ou a pessoa saiu do app
+    presentes = n;
+    desenharPresentes();
+    if (folhaViva === folhaConexaoViva) folhaConexao();
+  }
+  function sairDaPresenca() {
+    if (!COMPARTILHA) return;
+    vezPresenca++;
+    chamar('presenca', { p_saiu: true }).catch(() => {}); // sem internet, deixa de contar sozinho em pouco tempo
+  }
+  function desenharPresentes() {
+    const b = $('presentes');
+    b.hidden = !presentes;
+    if (!presentes) return;
+    const { agora: n, marcaram } = presentes;
+    const texto = el('span', {}, ...(n === 1 ? ['Só você no app agora'] : [el('b', { textContent: n }), ' no app agora']));
+    if (marcaram) texto.append(' · ', el('b', { textContent: marcaram }), ` ${marcaram === 1 ? 'marcou' : 'marcaram'} na última hora`);
+    b.replaceChildren(texto);
   }
 
   async function sincronizar() {
@@ -1436,10 +1468,16 @@
         })));
   }
 
+  const folhaConexaoViva = () => {};
   function folhaConexao() {
-    abrir(ligado ? 'Ao vivo' : 'Sem conexão', el('p', { textContent: ligado
-      ? 'O que você marca aparece para todos em alguns segundos. O app não pede nome nem login: só guarda a marcação, a hora e um código sorteado para o seu aparelho.'
+    const gente = presentes ? [
+      el('p', {}, el('b', { textContent: presentes.agora === 1 ? 'Só você no app agora.' : `${pessoas(presentes.agora)} no app agora.` }), ' São os celulares com o app aberto na tela, contando com o seu.'),
+      el('p', {}, el('b', { textContent: `${pessoas(presentes.marcaram)} ${presentes.marcaram === 1 ? 'marcou' : 'marcaram'} na última hora.` }), ' Vale trânsito, fila ou polícia, nos dois sentidos. Cada celular conta uma vez só.'),
+    ] : [];
+    abrir(ligado ? 'Ao vivo' : 'Sem conexão', ...gente, el('p', { textContent: ligado
+      ? 'O que você marca aparece para todos em alguns segundos. O app não pede nome nem login: só guarda a marcação, a hora e um código sorteado para o seu aparelho, que também serve para contar quem está com o app aberto.'
       : 'Você está vendo as últimas marcações recebidas. O que você marcar agora será enviado quando a internet voltar, com o app aberto.' }));
+    folhaViva = folhaConexaoViva;
   }
 
   /* ---------- Instalação ---------- */
@@ -1468,6 +1506,7 @@
   $('policia').addEventListener('click', folhaPolicia);
   $('pedir').addEventListener('click', tocarPedido);
   $('sino').addEventListener('click', () => folhaAvisos());
+  $('presentes').addEventListener('click', folhaConexao);
   $('antes').addEventListener('click', folhaAntes);
   $('menu').addEventListener('click', folhaMenu);
   $('desfazer').addEventListener('click', desfazer);
@@ -1505,11 +1544,13 @@
   // Busca a cada 10 s nos 2 minutos depois de abrir ou tocar, e a cada 30 s depois, para poupar internet e servidor.
   const atualizar = () => { if (!document.hidden) { desenhar(); if (!relogioPendente()) sincronizar(); } };
   setInterval(() => {
+    if (Math.abs(Date.now() - presencaEm) >= CADA_PRESENCA - 500) marcarPresenca();
     const espera = Date.now() - ultimoToque < 2 * MINUTO ? 10000 : 30000;
     if (Math.abs(Date.now() - ultimaBusca) >= espera - 500) atualizar();
   }, 10000);
   addEventListener('pointerdown', () => { ultimoToque = Date.now(); });
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden) sairDaPresenca(); else marcarPresenca();
     if (!document.hidden) {
       ultimoToque = Date.now();
       atualizarSino();
@@ -1525,7 +1566,8 @@
       enviar().catch(() => {}).then(() => antes).catch(() => {}).then(enviar).catch(() => {}); // sem internet, vai na próxima vez que abrir
     }
   });
-  addEventListener('online', atualizar);
+  addEventListener('online', () => { atualizar(); marcarPresenca(); });
+  marcarPresenca();
   addEventListener('storage', e => { if (e.key === CHAVE) reler(); });
   const [tipoAviso, telaAviso] = location.hash.slice(1).split('=');
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
