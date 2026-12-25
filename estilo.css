@@ -249,3 +249,7 @@ dialog .miudo { font-size: 13px; margin: 6px 0 0; }
 #presentes svg { width: 17px; height: 17px; stroke-width: 2.4; color: var(--verde); }
 #presentes::after { content: ""; position: absolute; inset: -7px -8px -9px -7px; } /* área de toque maior que o desenho */
 @container (max-height: 380px) { #presentes { left: 5px; top: 5px; min-height: 24px; font-size: 13px; padding: 0 7px 0 5px; } #presentes svg { width: 15px; height: 15px; } #presentes::after { inset: -5px -6px -4px -5px; } }
+
+/* ---------- Teste em andamento ---------- */
+.topo { flex-wrap: wrap; }
+#em-teste { flex: 1 0 100%; margin: 0; padding: 6px 10px; border-radius: 10px; background: var(--amarelo); color: var(--escuro); font-size: 13.5px; font-weight: 700; line-height: 1.25; text-align: center; }

@@ -1536,6 +1536,16 @@
   });
   window.speechSynthesis?.getVoices(); // o Android carrega a lista de vozes só depois do primeiro pedido
 
+  // Simulação no app no ar: quem abrir nesse período precisa saber que o trânsito mostrado não é real. Some sozinho no fim.
+  const TESTE_ATE = Date.parse('2026-01-01T00:00:00-03:00');
+  function mostrarTeste() {
+    const b = $('em-teste');
+    b.hidden = Date.now() >= TESTE_ATE;
+    b.textContent = b.hidden ? '' : `Em teste até ${hora(TESTE_ATE)}: trânsito simulado, não é real`;
+  }
+  mostrarTeste();
+  setInterval(mostrarTeste, MINUTO);
+
   mostrarPausa();
   mostrarSom();
   desenhar();
