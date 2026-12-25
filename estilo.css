@@ -254,3 +254,7 @@ dialog .miudo { font-size: 13px; margin: 6px 0 0; }
 .luz .nome { margin-top: 9px; }
 .fim { flex-wrap: wrap; }
 @container (max-height: 380px) { .quantos { height: 18px; font-size: 11.5px; padding-right: 5px; } .do-transito { left: -4px; bottom: -8px; } .da-policia { right: 45px; top: 8px; } .luz .nome { margin-top: 7px; } }
+
+/* ---------- Ajustes ---------- */
+dialog:not(.compacta) .folha-topo { margin-bottom: 8px; }
+@media (max-width: 345px) { .app h1 { font-size: 14px; letter-spacing: -.3px; } .topo img { width: 28px; } .caminho { grid-template-columns: minmax(0, 1fr) repeat(3, 46px); } }

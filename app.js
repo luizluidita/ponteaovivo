@@ -215,6 +215,15 @@
       ponto[v.tipo] = { valor: v.valor, t: v.t };
       if (v.tipo === 'cor' && v.valor === 'verde') delete ponto.fila;
     });
+    // No momento que ainda corre, vale o que a luz mostra: uma opinião diferente, por último, não muda a história.
+    const corrente = lista.at(-1);
+    if (corrente && agora() - corrente.inicio <= JUNTAS) Object.entries(corrente.pontos).forEach(([id, ponto]) => {
+      const s = situacao(id, onde);
+      if (!ponto.cor || s.fase !== 'forte') return;
+      ponto.cor = { ...ponto.cor, valor: s.cor };
+      const fila = filaVisivel(id, onde);
+      if (fila) ponto.fila = { valor: fila.valor, t: fila.t }; else delete ponto.fila;
+    });
     return lista;
   }
   // A história em poucos passos: o ponto mais travado de cada momento, juntando os seguidos de mesma cor.
@@ -242,14 +251,16 @@
   const tituloPedido = n => `${pessoas(n)} ${n === 1 ? 'pede' : 'pedem'} atualização`;
   const nomeTela = v => `${nomeSentido(v.sentido)}, ${MODOS[v.modo].toLowerCase()}`;
 
-  // Toda alteração passa por aqui, para que sempre possa ser desfeita.
+  // Toda alteração passa por aqui, para que sempre possa ser desfeita. texto: o aviso, ou uma função que o monta já com a mudança feita.
   function alterar(texto, mudar) {
-    desfeitos.push({ dados: JSON.stringify(dados), vista: { ...vista }, texto });
+    desfeitos.push({ dados: JSON.stringify(dados), vista: { ...vista } });
     if (desfeitos.length > MAX_DESFAZER) desfeitos.shift();
     mudar();
     salvar();
     desenhar();
-    avisar(texto, true);
+    const frase = typeof texto === 'function' ? texto() : texto;
+    desfeitos.at(-1).texto = frase; // o cartão da luz mostra de novo ao fechar
+    avisar(frase, true);
     tocar('marcar');
     verificarAlertas(false);
     agendarEnvio();
@@ -267,7 +278,7 @@
     agendarEnvio();
     tocar('desfazer');
     verificarAlertas(false);
-    avisar(`Desfeito: ${anterior.texto}`, desfeitos.length > 0);
+    avisar('Desfeito. Voltou como estava antes', desfeitos.length > 0);
   }
 
   let relogioAviso;
@@ -384,9 +395,10 @@
         if (r && r.quem !== 'eu' && deOutros) {
           const ponto = r.k.split('/')[2];
           const daqui = onde.sentido === vista.sentido && onde.modo === vista.modo;
-          const trafego = `Trânsito ${{ verde: 'liberado', amarelo: 'lento', vermelho: 'parado' }[r.valor]} ${LUGAR[ponto]}`;
+          const { cor } = situacao(ponto, onde); // a cor da luz: quem respondeu pode discordar da maioria
+          const trafego = `Trânsito ${{ verde: 'liberado', amarelo: 'lento', vermelho: 'parado' }[cor]} ${LUGAR[ponto]}`;
           registrar({ tipo: 'resposta', titulo: trafego, corpo: `Responderam seu pedido: ${nomeTela(onde)}`, tela: `${onde.sentido}/${onde.modo}` });
-          return [{ som: 'resposta', daqui, fala: r.valor === 'vermelho' && trafego, texto: `Responderam seu pedido${daqui ? '' : ` (${nomeTela(onde)})`}. ${trafego}` }];
+          return [{ som: 'resposta', daqui, ponto, fala: cor === 'vermelho' && trafego, texto: `Responderam seu pedido${daqui ? '' : ` (${nomeTela(onde)})`}. ${trafego}` }];
         }
         if (!r && agora() - a.meu.t >= VALE_PEDIDO) {
           avisar('Ninguém respondeu seu pedido. Se quiser, peça de novo.', false);
@@ -398,7 +410,8 @@
       if (!deOutros || a.n || !d.n || d.meu || Date.now() - (ultimoAlerta[id] || -Infinity) < DESCANSO_PEDIDO) return [];
       ultimoAlerta[id] = Date.now();
       registrar({ tipo: 'pedido', titulo: tituloPedido(d.n), corpo: nomeTela(onde), tela: `${onde.sentido}/${onde.modo}` });
-      return [{ som: 'pedido', texto: `Estão pedindo atualização: ${nomeTela(onde)}` }];
+      // Na tela aberta, o botão "1 pede atualização" já mostra: só toca.
+      return [{ som: 'pedido', texto: onde.sentido === vista.sentido && onde.modo === vista.modo ? '' : nomeTela(onde) }];
     });
   }
 
@@ -427,12 +440,12 @@
       }
       if (d.policia && !a.policia) lista.push(['policia', 'Polícia']);
       if (ordemFila(d.fila) > ordemFila(a.fila)) lista.push(['fila', `Fila de ${FILAS[ordemFila(d.fila)][0].replace('min', 'minutos')}`]);
-      return lista.map(([som, texto]) => ({ som, texto: `${texto} ${LUGAR[p.id]}`, id: `${chave(p.id)}|${texto}` }));
+      return lista.map(([som, texto]) => ({ som, ponto: p.id, texto: `${texto} ${LUGAR[p.id]}`, id: `${chave(p.id)}|${texto}` }));
     }).filter(n => Date.now() - (ultimoAlerta[n.id] || 0) > DESCANSO_ALERTA);
     novos.forEach(n => { ultimoAlerta[n.id] = Date.now(); });
-    // A resposta ao meu pedido já diz como está o trânsito: não repete a mesma frase.
+    // A resposta ao meu pedido já diz como está o trânsito daquele ponto: não repete.
     const respondido = dosPedidos.find(n => n.som === 'resposta' && n.daqui);
-    if (respondido) novos.splice(0, novos.length, ...novos.filter(n => !respondido.texto.endsWith(n.texto)));
+    if (respondido) novos.splice(0, novos.length, ...novos.filter(n => n.ponto !== respondido.ponto || !['parou', 'lento', 'liberou'].includes(n.som)));
     novos.forEach(n => registrar({ tipo: 'transito', titulo: n.texto, corpo: nomeTela(vista), tela }));
     novos.push(...dosPedidos);
     if (!novos.length) return;
@@ -440,13 +453,21 @@
     // Várias mudanças juntas: um som só, o mais importante (a ordem é a de SONS).
     const ordem = Object.keys(SONS);
     novos.sort((a, b) => ordem.indexOf(a.som) - ordem.indexOf(b.som));
-    const ditos = novos.filter((n, i) => i < 2 || ['policia', 'resposta'].includes(n.som))
-      .sort((a, b) => (b.som === 'resposta') - (a.som === 'resposta')); // quem pediu ouve primeiro que responderam
-    const texto = ditos.map(n => n.texto).join('. ');
+    // Quem pediu vê primeiro que responderam. Se a resposta é de outra tela, o trânsito desta fica só no sino, para não misturar os dois.
+    const deFora = novos.some(n => n.som === 'resposta' && !n.daqui);
+    const ditos = novos.filter((n, i) => ['policia', 'resposta'].includes(n.som) || (i < 2 && !(deFora && n.ponto)))
+      .sort((a, b) => (b.som === 'resposta' && !!b.daqui) - (a.som === 'resposta' && !!a.daqui));
+    const frases = [];
+    ditos.filter(n => n.som !== 'pedido').forEach(n => {
+      const mesmo = n.som === 'fila' && ditos.find(o => o.ponto === n.ponto && ['parou', 'lento', 'resposta'].includes(o.som));
+      if (mesmo) mesmo.fila = n.texto.replace(` ${LUGAR[n.ponto]}`, '').toLowerCase(); else frases.push(n);
+    });
+    const pedindo = ditos.filter(n => n.som === 'pedido' && n.texto).map(n => n.texto);
+    const texto = [...frases.map(n => n.texto + (n.fila ? `, ${n.fila}` : '')), ...(pedindo.length ? [`Estão pedindo atualização: ${pedindo.join('; ')}`] : [])].join('. ');
     const falas = ditos.map(n => n.fala || (SONS[n.som].exemplo && n.texto)).filter(Boolean);
     tocar(novos[0].som, falas.length ? `Atenção! ${falas.join('. ')}.` : undefined);
     // Não tira da tela o "Desfazer" de quem acabou de marcar, a não ser para mostrar a resposta que a pessoa pediu.
-    if ($('aviso').hidden || $('desfazer').hidden || novos.some(n => n.som === 'resposta')) avisar(texto, false);
+    if (texto && ($('aviso').hidden || $('desfazer').hidden || novos.some(n => n.som === 'resposta'))) avisar(texto, false);
   }
 
   function mostrarSom() {
@@ -882,7 +903,7 @@
         o.style.setProperty('--o', `var(--${s.outra})`);
         cor.append(o);
       }
-      const detalhe = s.fase === 'nada' ? el('small', { textContent: 'sem relato' })
+      const detalhe = s.fase === 'nada' ? el('small', { textContent: policia ? 'só polícia' : COMPARTILHA && ligado === null ? 'buscando…' : 'sem relato' })
         : el('small', { textContent: idade(s.t) });
       b.replaceChildren(cor, el('span', { className: 'nome' }, p.nome, detalhe));
       b.setAttribute('aria-label', `${p.nome}: ` + (s.fase === 'nada' ? 'sem relato agora' : `${SIGNIFICADO[s.cor].toLowerCase()}, ${pessoas(s.n)}, ${idade(s.t)}`) +
@@ -1042,18 +1063,24 @@
     return b;
   };
 
+  // Se a luz ficou de outra cor, diz por quê: sem isso, parece que a marcação falhou.
+  const efeito = (p, cor) => {
+    const s = situacao(p.id);
+    return s.cor === cor ? `Vale até ${hora(agora() + VALE)}` : `A maioria diz ${SIGNIFICADO[s.cor].toLowerCase()}`;
+  };
   function marcar(p, cor) {
     const esperando = pedidos().filter(v => v.quem !== 'eu').length;
-    alterar(`${p.nome}: ${SIGNIFICADO[cor].toLowerCase()}. ${esperando ? `Você respondeu a ${pessoas(esperando)}` : `Vale até ${hora(agora() + VALE)}`}`, () => {
+    alterar(() => `${p.nome}: ${SIGNIFICADO[cor].toLowerCase()}. ${esperando && situacao(p.id).cor === cor ? `Você respondeu a ${pessoas(esperando)}` : efeito(p, cor)}`, () => {
       votar(p.id, 'cor', cor);
       // Quem diz que está fluindo retira a fila que tinha marcado ali.
       if (cor === 'verde') dados.votos = dados.votos.filter(v => !(v.quem === 'eu' && v.tipo === 'fila' && v.k === chave(p.id)));
     });
   }
   function marcarFila(p, fila) {
-    alterar(`${p.nome}: fila de ${fila}. Vale até ${hora(agora() + VALE)}`, () => {
+    const cor = fila === '30m' ? 'amarelo' : 'vermelho';
+    alterar(() => `${p.nome}: fila de ${FILAS.find(f => f[1] === fila)[0]}. ${efeito(p, cor)}`, () => {
       votar(p.id, 'fila', fila);
-      votar(p.id, 'cor', fila === '30m' ? 'amarelo' : 'vermelho');
+      votar(p.id, 'cor', cor);
     });
   }
   // Quem chama diz se é para marcar ou tirar, conforme o que o botão mostrava.
@@ -1074,13 +1101,15 @@
   let mudouNoCartao = false;
   function folhaLuz(p, sozinha = false) {
     const s = situacao(p.id);
-    // A situação em uma linha; com opiniões diferentes, os votos aparecem no lugar da idade.
-    let relato = 'Ninguém marcou o trânsito ainda';
-    if (s.contagem.length > 1) relato = s.contagem.map(c => `${c.n} ${SIGNIFICADO[c.cor].toLowerCase()}`).join(', ');
+    // A situação em uma linha; com opiniões diferentes, os votos dos 20 min aparecem no lugar da idade.
+    const divididos = s.contagem.length > 1;
+    let relato = 'Trânsito sem relato';
+    if (divididos) relato = `${SIGNIFICADO[s.cor]} agora`;
     else if (s.fase !== 'nada') relato = `${SIGNIFICADO[s.cor]}, ${idade(s.t)}, ${pessoas(s.n)}` + (s.fase === 'fraca' ? ' (pode ter mudado)' : '');
     else if (s.ultimo) relato = `Sem relato agora. Último: ${SIGNIFICADO[s.ultimo.valor].toLowerCase()}, ${quando(s.ultimo.t)}`;
     const filaNaLuz = filaVisivel(p.id)?.valor;
     if (filaNaLuz) relato += `, fila de ${filaNaLuz}`;
+    if (divididos) relato += `. Em 20 min: ${s.contagem.map(c => `${SIGNIFICADO[c.cor].toLowerCase()} ${c.n}`).join(', ')}`;
 
     // As opções acesas são as minhas: tocar de novo em uma delas tira a marcação.
     const minha = tipo => doTipo(p.id, tipo).find(v => v.quem === 'eu' && v.valor && agora() - v.t < VALE)?.valor;
@@ -1207,13 +1236,13 @@
     let ponto = pontos().find(p => p.id === 'acesso');
     const tempos = el('div');
     const mostrarTempos = () => {
-      const atual = filaVisivel(ponto.id)?.valor;
-      const caixa = escolha(FILAS.map(([nome, curto]) => [curto, nome]), atual, fila => {
+      const minha = doTipo(ponto.id, 'fila').find(v => v.quem === 'eu' && v.valor && agora() - v.t < VALE)?.valor; // acesa só a minha, como no cartão da luz
+      const caixa = escolha(FILAS.map(([nome, curto]) => [curto, nome]), minha, fila => {
         fechar();
         marcarFila(ponto, fila);
       });
       tempos.replaceChildren(caixa);
-      if (atual) tempos.append(botao('Tirar a fila daqui', 'cheia', () => {
+      if (filaVisivel(ponto.id)) tempos.append(botao('Tirar a fila daqui', 'cheia', () => {
         fechar();
         alterar(`${ponto.nome}: sem fila`, () => votar(ponto.id, 'fila', null)); // o trânsito continua como estava
       }));
@@ -1226,7 +1255,7 @@
 
   function folhaPolicia() {
     abrir('Polícia', el('p', { textContent: 'Marque só a fiscalização na ponte ou na aduana que deixa a fila mais lenta. Não use para avisar de blitz.' }),
-      el('p', { textContent: 'Toque no local para marcar ou confirmar. Toque de novo para tirar a sua marcação. Se a polícia já foi embora, toque na luz do mapa e em "Polícia saiu". Se várias pessoas marcaram, o alerta some quando 2 disserem que saiu.' }),
+      el('p', { textContent: 'Toque no local para marcar; toque de novo para tirar. Se ela já saiu, toque na luz do mapa e em "Polícia saiu".' }),
       escolha(pontos().map(p => {
         const { n, minha } = policiaEm(p.id);
         return [[p, minha], p.nome + (n ? ` (${n})` : '') + (minha ? ' ✓' : '')];
@@ -1308,7 +1337,7 @@
     });
     abrir('O que aconteceu antes', trocaCaminho(folhaAntes),
       el('div', { className: 'agora' }, bola(atual.cor), el('span', {}, el('b', { textContent: 'Agora: ' }),
-        atual.cor === 'nada' ? 'sem relato na última hora' : `${SIGNIFICADO[atual.cor].toLowerCase()}${atual.fila ? `, fila de ${atual.fila}` : ''}, ${idade(atual.t)}`)),
+        atual.cor === 'nada' ? 'sem relato na última hora' : `${SIGNIFICADO[atual.cor].toLowerCase()}${atual.fila ? `, fila de ${atual.fila}` : ''}${idade(atual.t) === 'agora' ? '' : `, ${idade(atual.t)}`}`)),
       el('h3', { textContent: `Últimas ${HORAS_HISTORICO} horas` }),
       linhas.length ? el('ul', { className: 'historico passado' }, ...linhas)
         : el('p', { textContent: historico ? 'Ninguém marcou este caminho nesse tempo.' : 'Não foi possível buscar o histórico agora. Confira a internet.' }));
