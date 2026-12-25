@@ -21,6 +21,10 @@
     ['https://montecarlogroup.com.py/camaras/pt/', 'Montecarlo Group (CDE)'],
   ];
 
+  // Faixa de patrocinador no rodapé. null: não aparece. Para ligar:
+  // { nome: 'Nome da loja', frase: 'O que ela oferece, em até 30 letras', whatsapp: '5545999999999' } (só números, com o código do país)
+  const PATROCINADOR = null;
+
   // A posição de cada ponto no mapa está no CSS (data-ponto).
   const COMUNS = [{ id: 'ponte', nome: 'Ponte' }, { id: 'acesso', nome: 'Acesso' }];
   const PONTOS = {
@@ -1460,6 +1464,21 @@
       el('p', { textContent: 'iPhone (Safari): toque em Compartilhar e depois em "Adicionar à Tela de Início".' }));
   });
 
+  /* ---------- Patrocinador ---------- */
+
+  function mostrarPatrocinador() {
+    if (!PATROCINADOR) return;
+    const { nome, frase, whatsapp } = PATROCINADOR;
+    const faixa = $('patrocinio');
+    // A mensagem já vem escrita: a loja vê que o cliente veio do app.
+    faixa.href = `https://wa.me/${whatsapp}?text=${encodeURIComponent('Olá! Vi vocês no app Ponte ao Vivo.')}`;
+    faixa.setAttribute('aria-label', `Patrocinador: ${nome}. ${frase}. Abrir conversa no WhatsApp`);
+    faixa.replaceChildren(
+      el('span', {}, el('b', { textContent: nome }), el('small', { textContent: 'Patrocinador' }), el('span', { textContent: frase })),
+      el('i', {}, icone('i-conversa'), 'WhatsApp'));
+    faixa.hidden = false;
+  }
+
   /* ---------- Ligações ---------- */
 
   $('sentido').addEventListener('click', () => { vista.sentido = vista.sentido === 'foz' ? 'cde' : 'foz'; salvar(); desenhar(); });
@@ -1500,6 +1519,7 @@
 
   mostrarPausa();
   mostrarSom();
+  mostrarPatrocinador();
   desenhar();
   new ResizeObserver(desenharVeiculos).observe(document.querySelector('.mapa'));
   // Busca a cada 10 s nos 2 minutos depois de abrir ou tocar, e a cada 30 s depois, para poupar internet e servidor.
