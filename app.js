@@ -15,7 +15,7 @@
   const MODOS = { carro: 'Carro', moto: 'Moto', pe: 'A pé' };
   const FILAS = [['30 min', '30m'], ['1 hora', '1h'], ['2 horas', '2h'], ['3 horas ou mais', '3h+']];
   // Tipos do alerta de polícia; o ícone de cada um é i-<tipo>, no index.html. Escolher é opcional: sem tipo, o valor é só 'sim'. Tipo novo precisa entrar também na tabela (servidor/009).
-  const POLICIAS = { prf: 'PRF', receita: 'Receita', transito: 'Contram' };
+  const POLICIAS = { prf: 'PRF', receita: 'Receita', transito: 'Contran' };
   const MAX_DESFAZER = 30;
   const LIMITE_CRONOMETRO = 6 * 3600000; // acima disso, a pessoa esqueceu de finalizar
   const CAMERAS = [
