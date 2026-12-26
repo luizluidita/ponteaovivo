@@ -14,6 +14,8 @@
   const SIGNIFICADO = { nada: 'Sem relato', verde: 'Fluindo', amarelo: 'Lento', vermelho: 'Parado' };
   const MODOS = { carro: 'Carro', moto: 'Moto', pe: 'A pé' };
   const FILAS = [['30 min', '30m'], ['1 hora', '1h'], ['2 horas', '2h'], ['3 horas ou mais', '3h+']];
+  // Tipos do alerta de polícia. Escolher é opcional: sem tipo, o valor é só 'sim'. Tipo novo precisa entrar também na tabela (servidor/009).
+  const POLICIAS = { prf: 'PRF', receita: 'Receita', transito: 'Contram' };
   const MAX_DESFAZER = 30;
   const LIMITE_CRONOMETRO = 6 * 3600000; // acima disso, a pessoa esqueceu de finalizar
   const CAMERAS = [
@@ -167,7 +169,10 @@
       if (fora.length >= Math.min(SAIDAS, dentro.length)) { dentro = []; fora = []; }
     });
     const meu = lista => lista.some(v => v.quem === 'eu');
-    return { n: dentro.length, faltam: dentro.length ? Math.min(SAIDAS, dentro.length) - fora.length : 0, minha: meu(dentro), disseQueSaiu: meu(fora) };
+    // Os tipos ditos por quem confirma, do mais citado ao menos; no empate, o mais recente primeiro.
+    const tipos = Object.keys(POLICIAS).map(tipo => [POLICIAS[tipo], dentro.filter(v => v.valor === tipo)]).filter(([, l]) => l.length)
+      .map(([nome, l]) => ({ nome, n: l.length, t: l.at(-1).t })).sort((a, b) => b.n - a.n || b.t - a.t);
+    return { tipos, n: dentro.length, faltam: dentro.length ? Math.min(SAIDAS, dentro.length) - fora.length : 0, minha: meu(dentro), disseQueSaiu: meu(fora) };
   }
 
   // A fila nunca contradiz a luz: parado mostra qualquer uma, lento só a de 30 min, fluindo ou sem relato nenhuma.
@@ -432,7 +437,7 @@
   function verificarAlertas(deOutros) {
     const tela = `${vista.sentido}/${vista.modo}`;
     const luzes = Object.fromEntries(pontos().map(p => [p.id, {
-      cor: situacao(p.id).cor, fila: filaVisivel(p.id)?.valor, policia: policiaEm(p.id).n > 0,
+      cor: situacao(p.id).cor, fila: filaVisivel(p.id)?.valor, policia: policiaEm(p.id).n > 0, tipoPolicia: policiaEm(p.id).tipos[0]?.nome,
     }]));
     const antes = visto?.tela === tela ? visto.luzes : null;
     visto = { tela, luzes };
@@ -451,7 +456,7 @@
       }
       if (d.policia && !a.policia) lista.push(['policia', 'Polícia']);
       if (ordemFila(d.fila) > ordemFila(a.fila)) lista.push(['fila', `Fila de ${FILAS[ordemFila(d.fila)][0].replace('min', 'minutos')}`]);
-      return lista.map(([som, texto]) => ({ som, ponto: p.id, texto: `${texto} ${LUGAR[p.id]}`, id: `${chave(p.id)}|${texto}` }));
+      return lista.map(([som, texto]) => ({ som, ponto: p.id, texto: `${texto} ${LUGAR[p.id]}${som === 'policia' && d.tipoPolicia ? `: ${d.tipoPolicia}` : ''}`, id: `${chave(p.id)}|${texto}` }));
     }).filter(n => Date.now() - (ultimoAlerta[n.id] || 0) > DESCANSO_ALERTA);
     novos.forEach(n => { ultimoAlerta[n.id] = Date.now(); });
     // A resposta ao meu pedido já diz como está o trânsito daquele ponto: não repete.
@@ -559,7 +564,10 @@
         // A caminho: se a resposta se perder e a pessoa desfizer, ainda é preciso apagar no servidor.
         enviados[id] = null;
         salvar();
-        await chamar('votar', { p_k: k, p_tipo: tipo, p_valor: tipo === 'policia' && novo[0] ? 'sim' : novo[0], p_ha: Math.max(0, Math.round((Date.now() - novo[1]) / 1000)) })
+        const mandar = valor => chamar('votar', { p_k: k, p_tipo: tipo, p_valor: valor, p_ha: Math.max(0, Math.round((Date.now() - novo[1]) / 1000)) });
+        const temTipo = tipo === 'policia' && Boolean(POLICIAS[novo[0]]);
+        await mandar(tipo === 'policia' && novo[0] && !temTipo ? 'sim' : novo[0])
+          .catch(e => { if (e.status === 400 && temTipo) return mandar('sim'); throw e; }) // o servidor ainda não conhece o tipo: o alerta vai sem ele
           .catch(e => { if (e.status !== 400) throw e; }); // recusada de vez: não trava as próximas
         enviados[id] = novo;
         presencaEm = -Infinity; // a contagem de quem marcou mudou: busca já na próxima volta
@@ -900,7 +908,7 @@
     pontos().forEach((p, i) => {
       const s = situacao(p.id);
       const fila = filaVisivel(p.id);
-      const policia = policiaEm(p.id).n;
+      const { n: policia, tipos: [tipoPolicia] } = policiaEm(p.id);
       const b = area.children[i];
       b.dataset.cor = s.cor;
       b.dataset.fase = s.fase;
@@ -914,12 +922,12 @@
         o.style.setProperty('--o', `var(--${s.outra})`);
         cor.append(o);
       }
-      const detalhe = s.fase === 'nada' ? el('small', { textContent: policia ? 'só polícia' : COMPARTILHA && ligado === null ? 'buscando…' : 'sem relato' })
-        : el('small', { textContent: idade(s.t) });
+      const detalhe = s.fase === 'nada' ? el('small', { textContent: policia ? (tipoPolicia ? tipoPolicia.nome : 'só polícia') : COMPARTILHA && ligado === null ? 'buscando…' : 'sem relato' })
+        : el('small', { textContent: idade(s.t) }, ...(tipoPolicia ? [el('span', { className: 'tipo', textContent: ` · ${tipoPolicia.nome}` })] : []));
       b.replaceChildren(cor, el('span', { className: 'nome' }, p.nome, detalhe));
       rotulo(b, `${p.nome}: ` + (s.fase === 'nada' ? 'sem relato agora' : `${SIGNIFICADO[s.cor].toLowerCase()}, ${pessoas(s.n)}, ${idade(s.t)}`) +
         (s.outra ? `, opiniões divididas com ${SIGNIFICADO[s.outra].toLowerCase()}` : '') + (fila ? `, fila de ${fila.valor}` : '') +
-        (policia ? `, polícia marcada por ${pessoas(policia)}` : '') + '. Tocar para ver e marcar');
+        (policia ? `, polícia marcada por ${pessoas(policia)}${tipoPolicia ? `, ${tipoPolicia.nome}` : ''}` : '') + '. Tocar para ver e marcar');
     });
     if (COMPARTILHA) escrever($('teste'), ligado ? 'Ao vivo' : ligado === null ? 'Conectando…' : 'Sem conexão');
     desenharFrase();
@@ -1120,10 +1128,10 @@
       votar(p.id, 'cor', cor);
     });
   }
-  // Quem chama diz se é para marcar ou tirar, conforme o que o botão mostrava.
+  // Quem chama diz se é para marcar ou tirar, conforme o que o botão mostrava. policia: false, true ou um tipo de POLICIAS.
   function marcarPolicia(p, policia) {
     const falta = policia ? 0 : policiaEm(p.id).faltam - 1;
-    alterar(`${p.nome}: ${policia ? 'polícia no local' : falta > 0 ? 'você avisou que saiu. Falta mais 1 pessoa' : 'sem polícia'}`, () => votar(p.id, 'policia', policia));
+    alterar(`${p.nome}: ${policia ? `polícia no local${POLICIAS[policia] ? `, ${POLICIAS[policia]}` : ''}` : falta > 0 ? 'você avisou que saiu. Falta mais 1 pessoa' : 'sem polícia'}`, () => votar(p.id, 'policia', policia));
   }
 
   // Tira só o que é meu nesta luz; o que os outros marcaram continua.
@@ -1152,8 +1160,8 @@
     // As opções acesas são as minhas: tocar de novo em uma delas tira a marcação.
     const minha = tipo => doTipo(p.id, tipo).find(v => v.quem === 'eu' && v.valor && agora() - v.t < VALE)?.valor;
     const [cor, fila] = [minha('cor'), minha('fila')];
-    const { n: policia, minha: policiaMinha, disseQueSaiu, faltam } = policiaEm(p.id);
-    if (policia) relato += `. Polícia: ${pessoas(policia)}${faltam < Math.min(SAIDAS, policia) ? ', 1 disse que saiu' : ''}`;
+    const { n: policia, minha: policiaMinha, disseQueSaiu, faltam, tipos } = policiaEm(p.id);
+    if (policia) relato += `. Polícia: ${pessoas(policia)}${tipos.length ? ` (${tipos.map(x => (policia > 1 ? `${x.nome} ${x.n}` : x.nome)).join(', ')})` : ''}${faltam < Math.min(SAIDAS, policia) ? ', 1 disse que saiu' : ''}`;
     const fazer = acao => () => {
       const lugar = [...$('folha-corpo').querySelectorAll('button')].indexOf(document.activeElement);
       mudouNoCartao = true;
@@ -1176,7 +1184,15 @@
     filas.classList.add('filas');
     filas.prepend(el('span', { textContent: 'Fila' }));
     partes.push(el('div', { className: 'operacoes' },
-      situar('vermelho'), opcao('policia', icone('i-sirene'), 'Polícia', policiaMinha, () => (policiaMinha ? tirar(p, ['policia'], 'sua marcação de polícia foi tirada') : marcarPolicia(p, true))), situar('amarelo'), situar('verde')), filas);
+      situar('vermelho'), opcao('policia', icone('i-sirene'), 'Polícia', policiaMinha, () => (policiaMinha ? tirar(p, ['policia'], 'sua marcação de polícia foi tirada') : marcarPolicia(p, true))), situar('amarelo'), situar('verde')));
+    if (policiaMinha) {
+      const tipo = minha('policia');
+      const quais = escolha(Object.entries(POLICIAS), tipo, v => fazer(() => marcarPolicia(p, tipo === v || v))()); // tocar de novo tira só o tipo
+      quais.classList.add('filas', 'quais');
+      quais.prepend(el('span', { textContent: 'Qual?' }));
+      partes.push(quais);
+    }
+    partes.push(filas);
     const tenho = cor || fila || policiaMinha;
     if (tenho) partes.push(el('p', { className: 'dica', textContent: 'Marcou sem querer? Toque de novo para tirar.' }));
     if (disseQueSaiu) partes.push(el('p', { className: 'dica', textContent: 'Você avisou que a polícia saiu. O alerta some quando mais 1 pessoa confirmar.' }));
@@ -1292,15 +1308,24 @@
   }
 
   function folhaPolicia() {
+    let ponto = pontos().find(p => p.id === 'acesso');
+    const quais = el('div', { className: 'opcoes' });
+    const mostrarTipos = () => {
+      const { minha } = policiaEm(ponto.id);
+      const tipo = minha && doTipo(ponto.id, 'policia').find(v => v.quem === 'eu').valor;
+      quais.replaceChildren(...escolha([...Object.entries(POLICIAS), [true, 'Não sei qual']], minha ? POLICIAS[tipo] ? tipo : true : null,
+        v => { fechar(); marcarPolicia(ponto, v); }).children);
+      if (minha) quais.append(botao('Tirar minha marcação', '', () => { fechar(); tirar(ponto, ['policia'], 'sua marcação de polícia foi tirada'); }));
+    };
+    mostrarTipos();
     abrir('Polícia', el('p', { textContent: 'Marque só a fiscalização na ponte ou na aduana que deixa a fila mais lenta. Não use para avisar de blitz.' }),
-      el('p', { textContent: 'Toque no local para marcar; toque de novo para tirar. Se ela já saiu, toque na luz do mapa e em "Polícia saiu".' }),
+      el('h3', { textContent: 'Onde?' }),
       escolha(pontos().map(p => {
         const { n, minha } = policiaEm(p.id);
-        return [[p, minha], p.nome + (n ? ` (${n})` : '') + (minha ? ' ✓' : '')];
-      }), null, ([p, minha]) => {
-        fechar();
-        if (minha) tirar(p, ['policia'], 'sua marcação de polícia foi tirada'); else marcarPolicia(p, true);
-      }));
+        return [p, p.nome + (n ? ` (${n})` : '') + (minha ? ' ✓' : '')];
+      }), ponto, p => { ponto = p; mostrarTipos(); }),
+      el('h3', { textContent: 'Qual?' }), quais,
+      el('p', { textContent: 'Se ela já saiu, toque na luz do mapa e em "Polícia saiu".' }));
   }
 
   function folhaMenu() {
@@ -1370,7 +1395,8 @@
         el('span', {}, el('b', { textContent: titulo }), el('small', { textContent: (lista.length === daqui.length ? 'Em todos os pontos' : lista.map(p => p.nome).join(', ')) + extra })),
         el('time', { textContent: hora(Math.max(...lista.map(p => p[tipo].t))) }))) };
       return [
-        linha(icone('i-sirene', 'sirene'), 'Polícia', daqui.filter(p => p.policia?.valor), 'policia'),
+        linha(icone('i-sirene', 'sirene'), 'Polícia', daqui.filter(p => p.policia?.valor), 'policia',
+          [...new Set(daqui.map(p => POLICIAS[p.policia?.valor]).filter(Boolean))].map(nome => `, ${nome}`).join('')),
         ...[...CORES].reverse().map(cor => {
           const lista = daqui.filter(p => p.cor?.valor === cor);
           const fila = FILAS.map(f => f[1]).filter(f => lista.some(p => p.fila?.valor === f)).at(-1);

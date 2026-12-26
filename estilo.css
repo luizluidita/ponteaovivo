@@ -182,6 +182,7 @@ dialog .mensagem { white-space: pre-line; background: #f0f5f5; border-radius: 14
 .operacoes [data-cor=policia] .disco { background: #fff; box-shadow: inset 0 0 0 2px #1557ff; color: #e3202f; } .operacoes [data-cor=policia] svg { width: 25px; height: 25px; stroke-width: 2.4; }
 .filas { grid-template-columns: auto repeat(4, 1fr); align-items: center; margin-top: 8px; } .filas span { font-size: 13.5px; font-weight: 650; padding-right: 4px; }
 .filas button { min-height: 44px; padding: 0 4px; font-size: 14px; border-radius: 12px; }
+.quais { grid-template-columns: auto repeat(3, 1fr); }
 .fim { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 8px; }
 .fim button { min-height: 44px; font-size: 14px; padding: 0 18px; border-radius: 12px; } .fim .apagar { background: none; border: 1.5px solid #b9cbcb; margin-right: auto; padding: 0 12px; }
 .compacta .dica { margin: 8px 0 0; font-size: 13px; }
@@ -272,7 +273,7 @@ dialog:not(.compacta) .folha-topo { margin-bottom: 8px; }
 @media (max-height: 600px) and (orientation: portrait) { .app { gap: 6px; } .acoes button { min-height: 46px; } }
 /* Mapa baixo: nome e idade na mesma linha, para uma luz não cobrir a outra. */
 @container (max-height: 285px) and (max-width: 420px) {
-  .luz .nome { font-size: 12px; line-height: 18px; padding: 0 6px; margin-top: 5px; white-space: nowrap; display: block; } .luz .nome small { display: inline; font-size: 11px; margin-left: 4px; }
+  .luz .nome { font-size: 12px; line-height: 18px; padding: 0 6px; margin-top: 5px; white-space: nowrap; display: block; } .luz .nome small { display: inline; font-size: 11px; margin-left: 4px; } .luz .nome .tipo { display: none; }
   .luz .cor { width: 40px; height: 40px; } .luz[data-ponto=esquerda], .luz[data-ponto=direita] { top: 24%; } .luz[data-ponto=ponte] { left: 78%; top: 54%; } .luz[data-ponto=acesso] { left: 25%; top: 70%; }
   .cidade { font-size: 12px; padding: 1px 9px; } .norte { top: 3px; } .sul { bottom: 3px; }
 }
