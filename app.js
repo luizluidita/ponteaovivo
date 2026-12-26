@@ -451,7 +451,7 @@
       if (!deOutros || a.n || !d.n || d.meu || Date.now() - (ultimoAlerta[id] || -Infinity) < DESCANSO_PEDIDO) return [];
       ultimoAlerta[id] = Date.now();
       registrar(avisoDePedido(onde));
-      // Na tela aberta, o botão "1 pede atualização" já mostra: só toca.
+      // Na tela aberta, o botão Responder já mostra: só toca.
       return [{ som: 'pedido', texto: onde.sentido === vista.sentido && onde.modo === vista.modo ? '' : nomeTela(onde) }];
     });
   }
@@ -954,7 +954,10 @@
         (s.outra ? `, opiniões divididas com ${SIGNIFICADO[s.outra].toLowerCase()}` : '') + (fila ? `, fila de ${fila.valor}` : '') +
         (policia ? `, polícia marcada por ${pessoas(policia)}${tipoPolicia ? `, ${tipoPolicia.nome}` : ''}` : '') + '. Tocar para ver e marcar');
     });
-    if (COMPARTILHA) escrever($('teste'), ligado ? 'Ao vivo' : ligado === null ? 'Conectando…' : 'Sem conexão');
+    if (COMPARTILHA) {
+      escrever($('teste'), ligado ? 'Ao vivo' : ligado === null ? 'Conectando…' : 'Sem conexão');
+      $('teste').dataset.estado = ligado ? 'ligado' : ligado === null ? 'buscando' : 'fora';
+    }
     desenharFrase();
     desenharPedido();
     desenharAntes();
@@ -999,14 +1002,18 @@
     rotulo(b, `O que aconteceu antes: ${ultimos.length ? ultimos.map(p => `${SIGNIFICADO[p.cor].toLowerCase()} às ${hora(p.t)}`).join(', depois ') : texto}. Tocar para ver tudo`);
   }
 
-  // Um lugar só, no rodapé: pedir, ver que o meu pedido está ativo ou responder a quem pediu.
+  // Embaixo do mapa: Pedir e, ao lado, Responder quando alguém pediu ou Marcar quando ninguém pediu.
   function desenharPedido() {
-    const n = pedidos().length;
-    const meu = Boolean(meuPedido());
-    const b = $('pedir');
-    b.dataset.estado = meu ? 'meu' : n ? 'outros' : 'livre';
-    escrever($('pedir-texto'), meu ? (n > 1 ? `Você e mais ${n - 1} pediram` : `Você pediu, até ${hora(meuPedido().t + VALE_PEDIDO)}`)
-      : n ? `${n} ${n === 1 ? 'pede' : 'pedem'} atualização` : 'Pedir atualização');
+    const meu = meuPedido();
+    const pedir = $('pedir');
+    pedir.dataset.estado = meu ? 'meu' : 'livre';
+    pedir.replaceChildren(icone('i-mao'), el('span', {}, meu ? 'Pedido' : 'Pedir', ...(meu ? [el('small', { textContent: `até ${hora(meu.t + VALE_PEDIDO)}` })] : [])));
+    rotulo(pedir, meu ? `Seu pedido está ativo, até ${hora(meu.t + VALE_PEDIDO)}` : 'Pedir atualização');
+    const n = pedidosDosOutros().length;
+    const marcar = $('marcar');
+    marcar.dataset.estado = n ? 'responder' : 'marcar';
+    marcar.replaceChildren(icone(n ? 'i-gente' : 'i-pino'), el('span', { textContent: n ? 'Responder' : 'Marcar' }), ...(n ? [el('b', { textContent: n > 99 ? '99+' : String(n) })] : []));
+    rotulo(marcar, n ? `Responder a ${pessoas(n)}` : 'Marcar');
     // Bolinha nos botões de sentido e modo: há pedido em outra tela.
     const ha = onde => pedidos(onde).some(v => v.quem !== 'eu');
     const outro = vista.sentido === 'foz' ? 'cde' : 'foz';
@@ -1128,9 +1135,9 @@
     });
     return caixa;
   }
-  // Os tipos de polícia pelo ícone, com o nome pequeno embaixo só na hora de escolher. comNaoSei: acrescenta a sirene, sem tipo.
-  function escolhaTipo(atual, comNaoSei, aoEscolher) {
-    const tipos = [...Object.entries(POLICIAS), ...(comNaoSei ? [[true, 'Não sei']] : [])];
+  // Os tipos de polícia pelo ícone, com o nome pequeno embaixo só na hora de escolher.
+  function escolhaTipo(atual, aoEscolher) {
+    const tipos = Object.entries(POLICIAS);
     const caixa = escolha(tipos, atual, aoEscolher);
     caixa.className = 'tipos';
     [...caixa.children].forEach((b, i) => b.prepend(iconePolicia(tipos[i][0])));
@@ -1222,7 +1229,7 @@
       situar('vermelho'), opcao('policia', icone('i-sirene'), 'Polícia', policiaMinha, () => (policiaMinha ? tirar(p, ['policia'], 'sua marcação de polícia foi tirada') : marcarPolicia(p, true))), situar('amarelo'), situar('verde')));
     if (policiaMinha) {
       const tipo = minha('policia');
-      const quais = escolhaTipo(tipo, false, v => fazer(() => marcarPolicia(p, tipo === v || v))()); // tocar de novo tira só o tipo
+      const quais = escolhaTipo(tipo, v => fazer(() => marcarPolicia(p, tipo === v || v))()); // tocar de novo tira só o tipo
       partes.push(quais);
     }
     partes.push(filas);
@@ -1258,7 +1265,6 @@
   }
   function tocarPedido() {
     if (meuPedido()) folhaMeuPedido();
-    else if (pedidos().length) responderPedido();
     else folhaPedir();
   }
   const caminhoAtual = (p = null) => el('div', { className: 'quem' }, icone('i-' + vista.modo), el('b', { textContent: nomeSentido(vista.sentido) + (p ? `, ${p.nome.toLowerCase()}` : '') }));
@@ -1367,45 +1373,11 @@
     $('folha').classList.add('compacta');
   }
 
-  function folhaFila() {
-    let ponto = pontos().find(p => p.id === 'acesso');
-    const tempos = el('div');
-    const mostrarTempos = () => {
-      const minha = doTipo(ponto.id, 'fila').find(v => v.quem === 'eu' && v.valor && agora() - v.t < VALE)?.valor; // acesa só a minha, como no cartão da luz
-      const caixa = escolha(FILAS.map(([nome, curto]) => [curto, nome]), minha, fila => {
-        fechar();
-        marcarFila(ponto, fila);
-      });
-      tempos.replaceChildren(caixa);
-      if (filaVisivel(ponto.id)) tempos.append(botao('Tirar a fila daqui', 'cheia', () => {
-        fechar();
-        alterar(`${ponto.nome}: sem fila`, () => votar(ponto.id, 'fila', null)); // o trânsito continua como estava
-      }));
-    };
-    mostrarTempos();
-    abrir('Marcar fila', el('h3', { textContent: 'Onde?' }),
-      escolha(pontos().map(p => [p, p.nome]), ponto, p => { ponto = p; mostrarTempos(); }),
-      el('h3', { textContent: 'Quanto tempo de espera?' }), tempos);
-  }
-
-  function folhaPolicia() {
-    let ponto = pontos().find(p => p.id === 'acesso');
-    const quais = el('div');
-    const mostrarTipos = () => {
-      const { minha } = policiaEm(ponto.id);
-      const tipo = minha && doTipo(ponto.id, 'policia').find(v => v.quem === 'eu').valor;
-      quais.replaceChildren(escolhaTipo(minha ? POLICIAS[tipo] ? tipo : true : null, true, v => { fechar(); marcarPolicia(ponto, v); }));
-      if (minha) quais.append(botao('Tirar minha marcação', 'cheia', () => { fechar(); tirar(ponto, ['policia'], 'sua marcação de polícia foi tirada'); }));
-    };
-    mostrarTipos();
-    abrir('Polícia', el('p', { textContent: 'Marque só a fiscalização na ponte ou na aduana que deixa a fila mais lenta. Não use para avisar de blitz.' }),
-      el('h3', { textContent: 'Onde?' }),
-      escolha(pontos().map(p => {
-        const { n, minha } = policiaEm(p.id);
-        return [p, p.nome + (n ? ` (${n})` : '') + (minha ? ' ✓' : '')];
-      }), ponto, p => { ponto = p; mostrarTipos(); }),
-      el('h3', { textContent: 'Qual?' }), quais,
-      el('p', { textContent: 'Se ela já saiu, toque na luz do mapa e em "Polícia saiu".' }));
+  // Para quem ainda não sabe que dá para tocar na luz: escolhe o lugar e cai no mesmo cartão.
+  function folhaMarcar() {
+    abrir('Onde você quer marcar?', trocaCaminho(folhaMarcar),
+      el('div', { className: 'lugares' }, ...pontos().map(p => botao(p.nome, '', () => folhaLuz(p)))));
+    $('folha').classList.add('compacta');
   }
 
   function folhaMenu() {
@@ -1526,6 +1498,7 @@
       linha(fraca, 'Cor fraca', `Marcado há mais de ${FORTE / MINUTO} minutos. Pode já ter mudado.`),
       linha(bola('nada'), 'Cinza', 'Ninguém marcou na última hora.')),
     el('div', { className: 'tipos nomes' }, ...[...Object.entries(POLICIAS), [null, 'Polícia']].map(([tipo, nome]) => el('span', {}, iconePolicia(tipo), nome))),
+    el('p', { textContent: 'Marque só a fiscalização na ponte ou na aduana que deixa a fila mais lenta. Não use para avisar de blitz.' }),
     el('p', { textContent: 'O anel em volta da luz vai se esvaziando até a marcação sumir. Uma segunda luz pequena no canto avisa que há opiniões diferentes.' }),
     el('p', { textContent: `A mão embaixo do mapa pede atualização a quem está com o app aberto. O pedido vale ${VALE_PEDIDO / MINUTO} minutos ou até alguém responder. Uma bolinha lilás no sentido, na moto, no carro ou no a pé mostra que há pedido ali.` }));
   }
@@ -1697,8 +1670,7 @@
 
   $('sentido').addEventListener('click', () => { vista.sentido = vista.sentido === 'foz' ? 'cde' : 'foz'; salvar(); desenhar(); });
   document.querySelectorAll('[data-modo]').forEach(b => b.addEventListener('click', () => { vista.modo = b.dataset.modo; salvar(); desenhar(); }));
-  $('fila').addEventListener('click', folhaFila);
-  $('policia').addEventListener('click', folhaPolicia);
+  $('marcar').addEventListener('click', () => (pedidosDosOutros().length ? responderPedido() : folhaMarcar()));
   $('pedir').addEventListener('click', tocarPedido);
   $('sino').addEventListener('click', () => folhaAvisos());
   $('antes').addEventListener('click', folhaAntes);

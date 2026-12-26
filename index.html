@@ -48,7 +48,7 @@
 <div class="app">
   <header class="topo">
     <img src="icones/marca.svg" alt="" width="34" height="34">
-    <h1>Ponte ao Vivo</h1>
+    <div class="marca"><h1>Ponte ao Vivo</h1><button id="teste">Testar</button></div>
     <button id="sino"><svg><use href="#i-sino"/></svg><b id="sino-conta" hidden></b></button>
     <button id="instalar" class="principal"><svg><use href="#i-baixar"/></svg>Instalar</button>
   </header>
@@ -99,12 +99,11 @@
   <button id="antes"></button>
   <div id="aviso" hidden><span role="status" id="aviso-texto"></span><button id="aviso-acao" hidden></button><button id="desfazer">Desfazer</button></div>
 
-  <nav class="acoes" aria-label="Marcações">
-    <button id="fila" class="principal"><svg><use href="#i-pino"/></svg>Marcar fila</button>
-    <button id="policia"><svg class="sirene"><use href="#i-sirene"/></svg>Polícia</button>
+  <nav class="acoes" aria-label="Pedir e responder">
+    <button id="pedir"></button>
+    <button id="marcar"></button>
     <button id="menu" aria-label="Mais opções"><svg class="cheio" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
   </nav>
-  <footer><button id="pedir"><svg><use href="#i-mao"/></svg><span id="pedir-texto">Pedir atualização</span></button><button id="teste">Testar</button></footer>
 </div>
 
 <dialog id="folha" aria-labelledby="folha-titulo">

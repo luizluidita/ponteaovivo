@@ -16,11 +16,18 @@ button svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentC
 button svg.cheio { fill: currentColor; stroke: none; }
 .principal { background: var(--verde); border-color: var(--verde); color: var(--escuro); }
 
-.app { height: 100vh; height: 100dvh; max-width: 480px; margin: 0 auto; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto; gap: 8px;
-  padding: calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left)); }
+.app { height: 100vh; height: 100dvh; max-width: 480px; margin: 0 auto; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto auto; gap: 8px;
+  padding: calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left)); }
 .topo { display: flex; align-items: center; gap: 10px; }
 .topo img { margin-left: 4px; }
-h1 { font-size: 17px; margin: 0; flex: 1; white-space: nowrap; }
+h1 { font-size: 17px; line-height: 1.25; margin: 0; white-space: nowrap; }
+/* A situação da conexão fica embaixo do nome; tocar em qualquer parte dos dois abre a explicação. */
+.marca { position: relative; flex: 1; min-width: 0; }
+#teste { display: flex; justify-content: flex-start; gap: 6px; min-height: 0; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--suave); font-size: 13px; line-height: 18px; font-weight: 500; }
+#teste::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--suave); }
+#teste::after { content: ""; position: absolute; inset: -2px 0; }
+#teste[data-estado=ligado]::before { background: var(--verde); }
+#teste[data-estado=fora] { color: var(--amarelo); } #teste[data-estado=fora]::before { background: var(--amarelo); }
 .filtros { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 #sentido svg { color: var(--verde); width: 18px; height: 18px; }
 .modos { display: flex; background: var(--fundo); border: 1px solid var(--linha); border-radius: 16px; }
@@ -67,9 +74,8 @@ h1 { font-size: 17px; margin: 0; flex: 1; white-space: nowrap; }
 #aviso button { background: none; border: 0; color: #00614a; padding: 0 8px; min-height: 44px; text-decoration: underline; }
 
 .acoes { display: grid; grid-template-columns: 1fr 1fr 56px; gap: 8px; }
-.acoes button { min-height: 50px; padding: 0 6px; }
-footer { display: flex; justify-content: space-between; align-items: center; color: var(--suave); font-size: 13px; padding: 0 4px; }
-#teste { min-height: 40px; padding: 0 16px; font-size: 14px; border-radius: 12px; }
+.acoes button { min-height: 62px; padding: 0 6px; gap: 9px; font-size: 17px; }
+.acoes button svg { width: 26px; height: 26px; }
 
 dialog { width: 100%; max-width: 520px; max-height: 93vh; max-height: 93dvh; margin: auto auto 0; border: 0; border-radius: 24px 24px 0 0; background: #fff; color: #10373c; color-scheme: light; padding: 12px 18px calc(16px + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
 dialog::backdrop { background: #082e38a3; }
@@ -108,7 +114,7 @@ dialog .mensagem { white-space: pre-line; background: #f0f5f5; border-radius: 14
 .registros li { display: flex; justify-content: space-between; gap: 8px; padding: 9px 0; border-top: 1px solid #d5e2e0; }
 
 @media (max-width: 345px) {
-  .topo { gap: 6px; } h1 { font-size: 16px; } #instalar { padding: 0 9px; font-size: 14px; } .acoes button { font-size: 14px; }
+  .topo { gap: 6px; } h1 { font-size: 16px; } #instalar { padding: 0 9px; font-size: 14px; } .acoes button { font-size: 15px; gap: 6px; } .acoes button svg { width: 22px; height: 22px; }
   .modos button[aria-pressed=true] { flex: 1; } .modos button[aria-pressed=true] span { display: none; }
 }
 @media (max-height: 600px) { .app { gap: 6px; } }
@@ -121,9 +127,9 @@ dialog .mensagem { white-space: pre-line; background: #f0f5f5; border-radius: 14
   .cidade { font-size: 12.5px; gap: 5px; padding-inline: 7px; } .luz .nome { padding-inline: 6px; } .luz small { font-size: 11px; margin-left: 3px; } .luz[data-ponto=acesso] { left: 26%; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
-  .app { max-width: none; grid-template-columns: 284px minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr auto; column-gap: 12px; }
-  .mapa { grid-area: 1 / 2 / 7 / 3; } .topo, .filtros, #frase, #antes, .acoes, footer { grid-column: 1; } #antes, #aviso { grid-row: 4; } .acoes { align-self: end; }
-  .topo { gap: 6px; } h1 { font-size: 16px; } #instalar { padding: 0 8px; font-size: 13px; } .topo img { width: 26px; } .acoes { grid-template-columns: 1.25fr 1fr 46px; gap: 6px; } .acoes button { font-size: 13.5px; gap: 5px; padding: 0 4px; } footer { font-size: 12px; }
+  .app { max-width: none; grid-template-columns: 284px minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr; column-gap: 12px; }
+  .mapa { grid-area: 1 / 2 / 6 / 3; } .topo, .filtros, #frase, #antes, .acoes { grid-column: 1; } #antes, #aviso { grid-row: 4; } .acoes { align-self: end; }
+  .topo { gap: 6px; } h1 { font-size: 16px; } #instalar { padding: 0 8px; font-size: 13px; } .topo img { width: 26px; } .acoes { grid-template-columns: 1fr 1fr 46px; gap: 6px; } .acoes button { min-height: 54px; font-size: 15px; gap: 6px; padding: 0 4px; } .acoes button svg { width: 22px; height: 22px; }
   .modos button[aria-pressed=true] { flex: 1; } .modos button[aria-pressed=true] span { display: none; }
   dialog { border-radius: 24px; margin: auto; }
 }
@@ -159,7 +165,6 @@ dialog .mensagem { white-space: pre-line; background: #f0f5f5; border-radius: 14
 /* Giroflex: vermelho e azul, um de cada vez. Uma volta por segundo, para não incomodar a vista. */
 .luz .selo.p { top: -15px; right: 34px; width: 38px; height: 38px; padding: 0; border-radius: 50%; background: #fff; border: 3px solid currentColor; color: #e3202f; animation: giroflex 1s steps(1) infinite, alerta 1s ease-out infinite; }
 .luz .selo.p svg { position: relative; width: 27px; height: 27px; stroke-width: 2.4; }
-#policia .sirene { width: 26px; height: 26px; padding: 1px; border-radius: 7px; background: #fff; color: #e3202f; }
 .pausado .luz .selo.p { animation-play-state: running !important; } /* parar os carros não apaga o alerta */
 @keyframes giroflex { 50% { color: #1557ff; } }
 @keyframes alerta { from { box-shadow: 0 0 0 0 currentColor; } to { box-shadow: 0 0 0 16px transparent; } }
@@ -199,13 +204,12 @@ h1 { overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- Pedido de atualização ---------- */
 :root { --pedido: #cdb9ff; }
-footer { gap: 8px; }
-#pedir { min-height: 44px; padding: 0 12px; font-size: 14px; border-radius: 12px; }
-#pedir-texto { overflow: hidden; text-overflow: ellipsis; }
-#pedir svg { width: 20px; height: 20px; color: var(--pedido); }
+#pedir svg { color: var(--pedido); }
+#pedir small { display: block; font-size: 12.5px; line-height: 1.2; font-weight: 500; color: var(--suave); }
 #pedir[data-estado=meu] { border-color: var(--pedido); }
-#pedir[data-estado=outros] { background: var(--pedido); border-color: var(--pedido); color: var(--escuro); animation: chama 1.6s ease-out infinite; }
-#pedir[data-estado=outros] svg { color: inherit; }
+#marcar { position: relative; background: var(--verde); border-color: var(--verde); color: var(--escuro); }
+#marcar[data-estado=responder] { background: var(--pedido); border-color: var(--pedido); animation: chama 1.6s ease-out infinite; }
+#marcar b { position: absolute; top: -9px; right: -5px; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px; display: grid; place-items: center; background: #e3202f; color: #fff; border: 2px solid var(--fundo); font-size: 14px; line-height: 1; }
 @keyframes chama { from { box-shadow: 0 0 0 0 #cdb9ffb0; } to { box-shadow: 0 0 0 10px transparent; } }
 .com-pedido { position: relative; }
 .com-pedido::after { content: ""; position: absolute; top: 5px; right: 6px; width: 11px; height: 11px; border-radius: 50%; background: var(--pedido); border: 2px solid var(--fundo); }
@@ -213,7 +217,7 @@ footer { gap: 8px; }
 .resposta button { min-height: 44px; padding: 0 2px; font-size: 13.5px; border-radius: 12px; border: 3px solid transparent; color: var(--escuro); background: var(--o); }
 .resposta button[aria-pressed=true] { border-color: #10373c; } .resposta button[aria-pressed=true]::before { content: "✓"; margin-right: -4px; }
 .resposta [data-cor=vermelho] { --o: var(--vermelho); } .resposta [data-cor=amarelo] { --o: var(--amarelo); } .resposta [data-cor=verde] { --o: var(--verde); }
-@media (prefers-reduced-motion: reduce) { #pedir[data-estado=outros] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #marcar[data-estado=responder] { animation: none; } }
 
 /* ---------- Notificações ---------- */
 #sino { position: relative; width: 46px; padding: 0; flex: none; }
@@ -248,7 +252,7 @@ dialog .miudo { font-size: 13px; margin: 6px 0 0; }
 .passado .sirene { width: 28px; height: 28px; color: #e3202f; }
 @media (max-width: 345px) { #antes { padding: 0 8px; gap: 4px; font-size: 13px; } }
 @media (orientation: landscape) and (max-height: 520px) { #antes { padding: 0 6px; gap: 4px; font-size: 12.5px; } #antes > svg { display: none; } #antes > span { gap: 4px; } }
-@container (max-height: 330px) and (max-width: 330px) { .sul { left: 42%; } .luz[data-ponto=acesso] { top: 68%; } }
+@container (max-height: 330px) and (max-width: 330px) { .sul { left: 40%; } .luz[data-ponto=acesso] { top: 68%; } }
 
 /* ---------- Quantas pessoas marcaram cada coisa ---------- */
 .quantos { position: absolute; z-index: 3; height: 20px; padding: 0 6px 0 3px; border-radius: 10px; display: flex; align-items: center; gap: 2px; background: #fff; color: var(--escuro); border: 2px solid var(--escuro); font-size: 12.5px; font-weight: 700; line-height: 1; white-space: nowrap; }
@@ -273,7 +277,7 @@ dialog:not(.compacta) .folha-topo { margin-bottom: 8px; }
 #frase b { font-size: 20px; line-height: 1.2; } #frase small { font-size: 13px; line-height: 1.25; font-weight: 600; }
 @media (max-width: 345px) { #frase { min-height: 44px; padding-inline: 10px; } #frase b { font-size: 18px; } #frase small { font-size: 12.5px; } }
 @media (orientation: landscape) and (max-height: 520px) { #frase { min-height: 42px; padding-inline: 10px; } #frase b { font-size: 16.5px; } #frase small { font-size: 12px; } #frase svg { width: 22px; height: 22px; } }
-@media (max-height: 600px) and (orientation: portrait) { .app { gap: 6px; } .acoes button { min-height: 46px; } }
+@media (max-height: 600px) and (orientation: portrait) { .app { gap: 6px; } .acoes button { min-height: 54px; } }
 /* Mapa baixo: nome e idade na mesma linha, para uma luz não cobrir a outra. */
 @container (max-height: 285px) and (max-width: 420px) {
   .luz .nome { font-size: 12px; line-height: 18px; padding: 0 6px; margin-top: 5px; white-space: nowrap; display: block; } .luz .nome small { display: inline; font-size: 11px; margin-left: 4px; }
@@ -281,7 +285,7 @@ dialog:not(.compacta) .folha-topo { margin-bottom: 8px; }
   .cidade { font-size: 12px; padding: 1px 9px; } .norte { top: 3px; } .sul { bottom: 3px; }
 }
 /* Tela muito baixa: o mapa precisa do espaço, e as luzes já dizem o mesmo. */
-@media (max-height: 500px) and (orientation: portrait) { #frase { display: none; } .mapa { grid-row: 4; } .acoes { grid-row: 6; } footer { grid-row: 7; } .app { grid-template-rows: auto auto 0 minmax(0, 1fr) auto auto auto; } }
+@media (max-height: 500px) and (orientation: portrait) { #frase { display: none; } .mapa { grid-row: 4; } .acoes { grid-row: 6; } .app { grid-template-rows: auto auto 0 minmax(0, 1fr) auto auto; } }
 @media (orientation: landscape) and (max-height: 520px) { .app h1 { font-size: 14px; letter-spacing: -.3px; } }
 /* Celular deitado: ícone ao lado do nome, para o cartão caber. */
 @media (orientation: landscape) and (max-height: 520px) { .tipos { margin-top: 6px; } .tipos button { flex-direction: row; gap: 6px; min-height: 44px; padding: 2px; } .tipos svg { width: 28px; height: 28px; } .compacta .dica { margin-top: 4px; } }
@@ -289,13 +293,13 @@ dialog:not(.compacta) .folha-topo { margin-bottom: 8px; }
 /* ---------- Textos e selos que não cabiam ---------- */
 #frase[data-cor=nada] b { font-size: min(20px, 4.4vw); }
 @container (max-height: 285px) and (max-width: 420px) { .luz[data-ponto=esquerda] { top: 28%; } .luz[data-ponto=direita] { top: 21%; } .luz[data-ponto=ponte] { top: 55%; } .norte { left: 42%; padding-inline: 6px; } }
-@container (min-height: 286px) and (max-height: 520px) { .norte { top: 3px; } .luz[data-ponto=esquerda], .luz[data-ponto=direita] { top: 21%; } }
+@container (min-height: 286px) and (max-height: 520px) { .norte { top: 3px; } .luz[data-ponto=esquerda], .luz[data-ponto=direita] { top: 21%; } .luz[data-ponto=ponte] { top: 50%; } .luz[data-ponto=acesso] { top: 69%; } }
+@container (min-height: 286px) and (max-height: 330px) { .luz[data-ponto=ponte] { top: 53%; } .luz[data-ponto=direita] { top: 20%; } }
 @media (orientation: landscape) and (max-height: 520px) { #frase[data-cor=nada] b { font-size: 14px; } .compacta .dica { display: none; } .operacoes button { min-height: 58px; padding-block: 4px; gap: 2px; } .disco { width: 32px; height: 32px; } .compacta .relato { margin-right: 0; } .compacta :is(.tipos, .filas, .fim) { margin-top: 4px; } }
 @media (max-width: 300px) {
-  h1 { display: none; } .topo { justify-content: flex-end; } .topo img { margin-right: auto; }
+  h1 { display: none; } #teste { white-space: normal; text-align: left; font-size: 12px; line-height: 15px; } .topo { justify-content: flex-end; } .topo img { margin-right: auto; }
   #sentido { padding: 0 6px; gap: 4px; font-size: 13px; } .caminho { gap: 4px; grid-template-columns: minmax(0, 1fr) repeat(3, 42px); } .caminho button:first-child { font-size: 12.5px; gap: 3px; }
-  .acoes { grid-template-columns: 1.25fr 1fr 44px; gap: 6px; } .acoes button { font-size: 13px; gap: 4px; padding: 0 3px; } .acoes button svg { width: 18px; height: 18px; }
-  footer { gap: 6px; padding: 0; } #pedir, #teste { padding: 0 8px; font-size: 13px; } #pedir { gap: 5px; }
+  .acoes { grid-template-columns: 1fr 1fr 44px; gap: 6px; } .acoes button { font-size: 13.5px; gap: 4px; padding: 0 3px; } .acoes button svg { width: 19px; height: 19px; }
   #frase { padding-inline: 8px; gap: 7px; } #frase svg { width: 22px; height: 22px; } #frase small { font-size: 11px; letter-spacing: -.1px; } .sul { left: 38%; }
 }
 
