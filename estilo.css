@@ -224,7 +224,7 @@ footer { gap: 8px; }
 .historico li > * { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; min-height: 54px; padding: 7px 0; background: none; border: 0; border-radius: 8px; text-align: left; white-space: normal; font-weight: 400; }
 .historico svg { width: 22px; height: 22px; fill: none; stroke: #48656a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .historico b, .historico small { display: block; font-size: 14.5px; line-height: 1.3; } .historico small, .historico time { font-size: 13px; color: #48656a; }
-.historico .novo b::after { content: ""; display: inline-block; width: 9px; height: 9px; margin-left: 7px; border-radius: 50%; background: #e3202f; }
+.historico .novo b::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: #e3202f; }
 @media (orientation: landscape) and (max-height: 520px) { #sino { width: 44px; } }
 
 /* ---------- Lembrete perto da ponte ---------- */
@@ -285,3 +285,16 @@ dialog:not(.compacta) .folha-topo { margin-bottom: 8px; }
 @media (orientation: landscape) and (max-height: 520px) { .app h1 { font-size: 14px; letter-spacing: -.3px; } }
 /* Celular deitado: ícone ao lado do nome, para o cartão caber. */
 @media (orientation: landscape) and (max-height: 520px) { .tipos { margin-top: 6px; } .tipos button { flex-direction: row; gap: 6px; min-height: 44px; padding: 2px; } .tipos svg { width: 28px; height: 28px; } .compacta .dica { margin-top: 4px; } }
+
+/* ---------- Textos e selos que não cabiam ---------- */
+#frase[data-cor=nada] b { font-size: min(20px, 4.4vw); }
+@container (max-height: 285px) and (max-width: 420px) { .luz[data-ponto=esquerda] { top: 28%; } .luz[data-ponto=direita] { top: 21%; } .luz[data-ponto=ponte] { top: 55%; } .norte { left: 42%; padding-inline: 6px; } }
+@container (min-height: 286px) and (max-height: 520px) { .norte { top: 3px; } .luz[data-ponto=esquerda], .luz[data-ponto=direita] { top: 21%; } }
+@media (orientation: landscape) and (max-height: 520px) { #frase[data-cor=nada] b { font-size: 14px; } .compacta .dica { display: none; } .operacoes button { min-height: 58px; padding-block: 4px; gap: 2px; } .disco { width: 32px; height: 32px; } .compacta .relato { margin-right: 0; } .compacta :is(.tipos, .filas, .fim) { margin-top: 4px; } }
+@media (max-width: 300px) {
+  h1 { display: none; } .topo { justify-content: flex-end; } .topo img { margin-right: auto; }
+  #sentido { padding: 0 6px; gap: 4px; font-size: 13px; } .caminho { gap: 4px; grid-template-columns: minmax(0, 1fr) repeat(3, 42px); } .caminho button:first-child { font-size: 12.5px; gap: 3px; }
+  .acoes { grid-template-columns: 1.25fr 1fr 44px; gap: 6px; } .acoes button { font-size: 13px; gap: 4px; padding: 0 3px; } .acoes button svg { width: 18px; height: 18px; }
+  footer { gap: 6px; padding: 0; } #pedir, #teste { padding: 0 8px; font-size: 13px; } #pedir { gap: 5px; }
+  #frase { padding-inline: 8px; gap: 7px; } #frase svg { width: 22px; height: 22px; } #frase small { font-size: 11px; letter-spacing: -.1px; } .sul { left: 38%; }
+}

@@ -957,7 +957,7 @@
       const resto = iguais.filter(x => !daFila.includes(x));
       const nomes = lista => lista.map(x => x.p.nome).join(', ');
       miudo = (daFila.length === pontos().length ? 'Em todos os pontos' : nomes(daFila)) +
-        (resto.length ? `. Também: ${nomes(resto)}` : `, ${idade(s.t)}`) + (s.fase === 'fraca' ? ' (pode ter mudado)' : '');
+        (resto.length > 1 && iguais.length === pontos().length ? '. Os outros também' : resto.length ? `. Também: ${nomes(resto)}` : `, ${idade(s.t)}`) + (s.fase === 'fraca' ? ' (pode ter mudado)' : '');
     }
     b.replaceChildren(icone('i-' + s.cor), el('span', {}, el('b', { textContent: grande }), ...(miudo ? [el('small', { textContent: miudo })] : [])));
     rotulo(b, `${nomeTela(vista)}: ${grande}. ${miudo ? `${miudo}. ` : ''}Tocar para ver todos os caminhos`);
@@ -1631,6 +1631,7 @@
   $('frase').addEventListener('click', folhaResumo);
   $('menu').addEventListener('click', folhaMenu);
   $('desfazer').addEventListener('click', desfazer);
+  $('aviso-texto').addEventListener('click', () => { $('aviso').hidden = true; }); // libera a linha do histórico, que fica atrás
   $('som').addEventListener('click', trocarSom);
   $('pausa').addEventListener('click', () => { parado = !parado; mostrarPausa(); });
   $('teste').addEventListener('click', COMPARTILHA ? folhaConexao : folhaTeste);
@@ -1642,7 +1643,9 @@
     ultimoClique = { t: agoraMs, x: e.clientX, y: e.clientY };
     if (!e.detail || !$('folha').open) return; // teclado e leitor de tela passam
     const repetido = antes && agoraMs - antes.t < 450 && agoraMs - abriuEm < 450 && Math.hypot(e.clientX - antes.x, e.clientY - antes.y) < 40;
-    if (repetido || agoraMs - mudouSozinha < 350) { e.stopPropagation(); e.preventDefault(); }
+    // Fechar vale sempre: com muita gente marcando, o cartão muda a toda hora e o ✕ parecia travado.
+    const fechando = e.target === $('folha') || e.target.closest('#fechar');
+    if (repetido || (agoraMs - mudouSozinha < 350 && !fechando)) { e.stopPropagation(); e.preventDefault(); }
   }, true);
   $('folha').addEventListener('click', e => {
     if (e.target !== $('folha')) return;
