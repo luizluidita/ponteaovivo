@@ -1,6 +1,6 @@
 // Rede primeiro, para receber versões novas; o cache entra quando não há internet ou ela não responde.
 importScripts('idioma.js', 'avisos.js');
-const CACHE = 'ponte-ao-vivo-v28';
+const CACHE = 'ponte-ao-vivo-v29';
 const ESPERA = 3000;
 const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'idioma.js', 'avisos.js', 'manifest.webmanifest', 'icones/marca.svg', 'icones/icone.svg', 'icones/icone-192.png'];
 

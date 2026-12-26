@@ -298,3 +298,21 @@ dialog:not(.compacta) .folha-topo { margin-bottom: 8px; }
   footer { gap: 6px; padding: 0; } #pedir, #teste { padding: 0 8px; font-size: 13px; } #pedir { gap: 5px; }
   #frase { padding-inline: 8px; gap: 7px; } #frase svg { width: 22px; height: 22px; } #frase small { font-size: 11px; letter-spacing: -.1px; } .sul { left: 38%; }
 }
+
+/* ---------- Pedir e responder ---------- */
+.pedem::backdrop { background: #082e3870; }
+.pedem .seguranca { display: none; }
+.quem { display: flex; align-items: center; gap: 10px; margin: 2px 0 12px; font-size: 16.5px; }
+.quem svg { width: 28px; height: 28px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.oque, .lugares { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.oque button { min-height: 50px; padding: 0 6px; border-radius: 12px; background: #fff; border: 2px solid #d3e0de; }
+.oque button[aria-pressed=true] { border-color: #10373c; background: #e3f1ee; }
+.oque [aria-pressed]:last-child svg { width: 26px; height: 26px; color: #e3202f; }
+.lugares { margin-top: 12px; } .lugares button { min-height: 60px; font-size: 16.5px; border-radius: 12px; }
+.pedem .operacoes { gap: 8px; grid-template-columns: repeat(3, 1fr); } .pedem .duas { grid-template-columns: 1fr 1fr; }
+.pedem .operacoes button { min-height: 100px; gap: 8px; font-size: 15.5px; } .pedem .disco { width: 46px; height: 46px; } .pedem .disco svg, .pedem [data-cor=policia] .disco svg { width: 28px; height: 28px; }
+.pedem [data-cor=nenhuma] .disco { background: #fff; box-shadow: inset 0 0 0 2px #7d9396; color: #40595d; }
+.pedem .fim { justify-content: space-between; } .pedem .fim span { font-size: 13px; color: #48656a; } .pedem .fim .apagar { margin: 0; }
+.alvo .cor { outline: 5px solid #e6dcff; outline-offset: 4px; }
+@media (orientation: landscape) and (max-height: 520px) { .quem { margin-bottom: 8px; } .pedem .operacoes button { min-height: 84px; } .lugares { margin-top: 8px; } .lugares button { min-height: 52px; } }
+@media (max-width: 300px) { .oque button { font-size: 13px; gap: 5px; } .oque [aria-pressed] svg, .oque [aria-pressed]:last-child svg { width: 20px; height: 20px; } }

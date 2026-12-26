@@ -17,8 +17,14 @@ const LUGAR: Record<string, string> = {
   faixa: 'na faixa das motos', passarela: 'na passarela',
 };
 
+// Os mesmos textos do app (COMO_ESTA, em app.js): o sw.js traduz a frase pronta.
+const COMO_ESTA: Record<string, string> = {
+  ponte: 'Como está a ponte?', acesso: 'Como está o acesso?', esquerda: 'Como está a esquerda?', direita: 'Como está a direita?',
+  faixa: 'Como está a faixa das motos?', passarela: 'Como está a passarela?',
+};
+
 type Vapid = { publicKey: string; privateKey: string };
-type Aviso = { tipo: string; endpoint: string; p256dh: string; auth: string; tela?: string; ponto?: string; cor?: string; n?: number; titulo?: string; corpo?: string };
+type Aviso = { tipo: string; endpoint: string; p256dh: string; auth: string; tela?: string; ponto?: string; cor?: string; sobre?: string; valor?: string | null; n?: number; titulo?: string; corpo?: string };
 
 async function rpc(nome: string, corpo = {}) {
   const r = await fetch(`${BANCO}/rest/v1/rpc/${nome}`, {
@@ -43,9 +49,18 @@ function mensagem(a: Aviso) {
   const [sentido, modo] = a.tela!.split('/');
   const onde = `${sentido === 'foz' ? 'CDE → Foz' : 'Foz → CDE'}, ${MODOS[modo]}`;
   const comum = { tela: a.tela, tipo: a.tipo, tag: `${a.tipo}/${a.tela}` };
-  return a.tipo === 'resposta'
-    ? { ...comum, titulo: `Trânsito ${SITUACAO[a.cor!]} ${LUGAR[a.ponto!]}`, corpo: `Responderam seu pedido: ${onde}.` }
-    : { ...comum, titulo: `${a.n === 1 ? '1 pessoa pede' : `${a.n} pessoas pedem`} atualização`, corpo: `${onde}. Se você está vendo a ponte, toque para responder.` };
+  if (a.tipo === 'resposta') {
+    const titulo = a.sobre === 'policia' ? `${a.cor ? 'Fiscalização segurando a fila' : 'Fiscalização não segura a fila'} ${LUGAR[a.ponto!]}` : `Trânsito ${SITUACAO[a.cor!]} ${LUGAR[a.ponto!]}`;
+    return { ...comum, titulo, corpo: `Responderam seu pedido: ${onde}.` };
+  }
+  // valor: "cor:direita" ou "policia:direita" diz o que a pessoa quer saber; "sim" é o pedido geral, dos apps antigos.
+  const [sobre, ponto] = (a.valor ?? '').split(':');
+  if (a.n === 1 && COMO_ESTA[ponto]) {
+    return sobre === 'policia'
+      ? { ...comum, titulo: 'Fiscalização segura a fila?', corpo: `${onde}, ${LUGAR[ponto]}. Toque para responder.` }
+      : { ...comum, titulo: COMO_ESTA[ponto], corpo: `${onde}. Toque para responder.` };
+  }
+  return { ...comum, titulo: `${a.n === 1 ? '1 pessoa pede' : `${a.n} pessoas pedem`} atualização`, corpo: `${onde}. Se você está vendo a ponte, toque para responder.` };
 }
 
 async function mandar(a: Aviso, vapid: Vapid, repetir = true): Promise<void> {

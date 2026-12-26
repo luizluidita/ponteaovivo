@@ -256,16 +256,30 @@
   }
 
   /* Pedidos de atualização: uma mão levantada por aparelho em cada sentido e modo (k = "sentido/modo/pedido").
-     A mão baixa quando alguém marca o trânsito de qualquer luz daquela tela, ou depois de VALE_PEDIDO. */
+     valor: 'cor:direita' quer saber do trânsito naquele ponto e 'policia:direita', se a fiscalização segura a fila ali; 'sim' é o pedido geral, dos apps antigos.
+     A mão baixa quando alguém marca aquilo naquele ponto (no geral, o trânsito de qualquer luz da tela), ou depois de VALE_PEDIDO. */
+  const alvoDe = pedido => {
+    const [tipo, ponto] = String(pedido.valor).split(':');
+    const p = Object.values(PONTOS).flat().find(x => x.id === ponto);
+    return p && ['cor', 'policia'].includes(tipo) ? { tipo, p } : null;
+  };
   const respostaA = pedido => {
     const tela = pedido.k.slice(0, -'pedido'.length);
-    return dados.votos.filter(v => v.tipo === 'cor' && v.k.startsWith(tela) && v.t > pedido.t && v.t <= agora()).sort((a, b) => b.t - a.t)[0];
+    const alvo = alvoDe(pedido);
+    return dados.votos.filter(v => v.tipo === (alvo?.tipo || 'cor') && (alvo ? v.k === tela + alvo.p.id : v.k.startsWith(tela)) && v.t > pedido.t && v.t <= agora()).sort((a, b) => b.t - a.t)[0];
   };
   const pedidos = (onde = vista) => doTipo('pedido', 'pedido', onde).filter(v => v.valor && agora() - v.t < VALE_PEDIDO && !respostaA(v));
   const meuPedido = (onde = vista) => pedidos(onde).find(v => v.quem === 'eu');
+  const pedidosDosOutros = (onde = vista) => pedidos(onde).filter(v => v.quem !== 'eu'); // o mais novo primeiro
   const TELAS = ['foz', 'cde'].flatMap(sentido => Object.keys(MODOS).map(modo => ({ sentido, modo })));
   const tituloPedido = n => `${pessoas(n)} ${n === 1 ? 'pede' : 'pedem'} atualização`;
   const nomeTela = v => `${nomeSentido(v.sentido)}, ${MODOS[v.modo].toLowerCase()}`;
+  // O pedido em uma pergunta: a mesma no cartão, no sino e na notificação (servidor/avisar).
+  const pergunta = pedido => {
+    const alvo = alvoDe(pedido);
+    return !alvo ? tituloPedido(1) : alvo.tipo === 'policia' ? 'Fiscalização segura a fila?' : COMO_ESTA[alvo.p.id];
+  };
+  const ondeDoPedido = (pedido, onde) => nomeTela(onde) + (alvoDe(pedido)?.tipo === 'policia' ? `, ${LUGAR[alvoDe(pedido).p.id]}` : '');
 
   // Toda alteração passa por aqui, para que sempre possa ser desfeita. texto: o aviso, ou uma função que o monta já com a mudança feita.
   function alterar(texto, mudar) {
@@ -333,6 +347,10 @@
     ponte: 'na ponte', acesso: 'no acesso', esquerda: 'na faixa da esquerda', direita: 'na faixa da direita',
     faixa: 'na faixa das motos', passarela: 'na passarela',
   };
+  const COMO_ESTA = {
+    ponte: 'Como está a ponte?', acesso: 'Como está o acesso?', esquerda: 'Como está a esquerda?', direita: 'Como está a direita?',
+    faixa: 'Como está a faixa das motos?', passarela: 'Como está a passarela?',
+  };
   const CHAVE_VOZ = 'ponte-ao-vivo:voz';
   let comVoz = true;
   try { comVoz = localStorage.getItem(CHAVE_VOZ) !== 'nao'; } catch { /* começa com voz */ }
@@ -399,6 +417,10 @@
   }
 
   // Avisa quem está com o app aberto, em qualquer tela, que alguém levantou a mão; e quem pediu, que chegou resposta.
+  const avisoDePedido = onde => {
+    const [novo, ...resto] = pedidosDosOutros(onde);
+    return { tipo: 'pedido', titulo: resto.length ? tituloPedido(resto.length + 1) : pergunta(novo), corpo: resto.length ? nomeTela(onde) : ondeDoPedido(novo, onde), tela: `${onde.sentido}/${onde.modo}` };
+  };
   const DESCANSO_PEDIDO = 5 * MINUTO; // novas mãos na mesma tela só aumentam o número, sem tocar de novo
   let pedidosVistos = null;
   function novidadesPedidos(deOutros) {
@@ -413,9 +435,11 @@
           const ponto = r.k.split('/')[2];
           const daqui = onde.sentido === vista.sentido && onde.modo === vista.modo;
           const { cor } = situacao(ponto, onde); // a cor da luz: quem respondeu pode discordar da maioria
-          const trafego = `Trânsito ${{ verde: 'liberado', amarelo: 'lento', vermelho: 'parado' }[cor]} ${LUGAR[ponto]}`;
+          const fiscal = r.tipo === 'policia' && policiaEm(ponto, onde).n > 0;
+          const trafego = r.tipo === 'policia' ? `${fiscal ? 'Fiscalização segurando a fila' : 'Fiscalização não segura a fila'} ${LUGAR[ponto]}`
+            : `Trânsito ${{ verde: 'liberado', amarelo: 'lento', vermelho: 'parado' }[cor]} ${LUGAR[ponto]}`;
           registrar({ tipo: 'resposta', titulo: trafego, corpo: `Responderam seu pedido: ${nomeTela(onde)}`, tela: `${onde.sentido}/${onde.modo}` });
-          return [{ som: 'resposta', daqui, ponto, fala: cor === 'vermelho' && trafego, texto: `Responderam seu pedido${daqui ? '' : ` (${nomeTela(onde)})`}. ${trafego}` }];
+          return [{ som: 'resposta', daqui, ponto, sobre: r.tipo, fala: (r.tipo === 'policia' ? fiscal : cor === 'vermelho') && trafego, texto: `Responderam seu pedido${daqui ? '' : ` (${nomeTela(onde)})`}. ${trafego}` }];
         }
         if (!r && agora() - a.meu.t >= VALE_PEDIDO) {
           avisar('Ninguém respondeu seu pedido. Se quiser, peça de novo.', false);
@@ -426,7 +450,7 @@
       const id = `pedido|${chave('', onde)}`;
       if (!deOutros || a.n || !d.n || d.meu || Date.now() - (ultimoAlerta[id] || -Infinity) < DESCANSO_PEDIDO) return [];
       ultimoAlerta[id] = Date.now();
-      registrar({ tipo: 'pedido', titulo: tituloPedido(d.n), corpo: nomeTela(onde), tela: `${onde.sentido}/${onde.modo}` });
+      registrar(avisoDePedido(onde));
       // Na tela aberta, o botão "1 pede atualização" já mostra: só toca.
       return [{ som: 'pedido', texto: onde.sentido === vista.sentido && onde.modo === vista.modo ? '' : nomeTela(onde) }];
     });
@@ -460,9 +484,9 @@
       return lista.map(([som, texto]) => ({ som, ponto: p.id, texto: `${texto} ${LUGAR[p.id]}${som === 'policia' && d.tipoPolicia ? `: ${d.tipoPolicia}` : ''}`, id: `${chave(p.id)}|${texto}` }));
     }).filter(n => Date.now() - (ultimoAlerta[n.id] || 0) > DESCANSO_ALERTA);
     novos.forEach(n => { ultimoAlerta[n.id] = Date.now(); });
-    // A resposta ao meu pedido já diz como está o trânsito daquele ponto: não repete.
+    // A resposta ao meu pedido já diz como está aquele ponto: não repete.
     const respondido = dosPedidos.find(n => n.som === 'resposta' && n.daqui);
-    if (respondido) novos.splice(0, novos.length, ...novos.filter(n => n.ponto !== respondido.ponto || !['parou', 'lento', 'liberou'].includes(n.som)));
+    if (respondido) novos.splice(0, novos.length, ...novos.filter(n => n.ponto !== respondido.ponto || !(respondido.sobre === 'policia' ? ['policia'] : ['parou', 'lento', 'liberou']).includes(n.som)));
     novos.forEach(n => registrar({ tipo: 'transito', titulo: n.texto, corpo: nomeTela(vista), tela }));
     novos.push(...dosPedidos);
     if (!novos.length) return;
@@ -566,9 +590,9 @@
         enviados[id] = null;
         salvar();
         const mandar = valor => chamar('votar', { p_k: k, p_tipo: tipo, p_valor: valor, p_ha: Math.max(0, Math.round((Date.now() - novo[1]) / 1000)) });
-        const temTipo = tipo === 'policia' && Boolean(POLICIAS[novo[0]]);
+        const temTipo = (tipo === 'policia' && Boolean(POLICIAS[novo[0]])) || (tipo === 'pedido' && novo[0] !== 'sim');
         await mandar(tipo === 'policia' && novo[0] && !temTipo ? 'sim' : novo[0])
-          .catch(e => { if (e.status === 400 && temTipo) return mandar('sim'); throw e; }) // o servidor ainda não conhece o tipo: o alerta vai sem ele
+          .catch(e => { if (e.status === 400 && temTipo) return mandar('sim'); throw e; }) // o servidor ainda não conhece: vai a versão simples, sem o tipo da polícia ou o lugar do pedido
           .catch(e => { if (e.status !== 400) throw e; }); // recusada de vez: não trava as próximas
         enviados[id] = novo;
         presencaEm = -Infinity; // a contagem de quem marcou mudou: busca já na próxima volta
@@ -717,7 +741,7 @@
   // Pedidos feitos enquanto o app estava fechado também entram na lista.
   const registrarAtivos = () => TELAS.forEach(onde => {
     const lista = pedidos(onde);
-    if (lista.length && !meuPedido(onde)) registrar({ tipo: 'pedido', titulo: tituloPedido(lista.length), corpo: nomeTela(onde), tela: `${onde.sentido}/${onde.modo}`, t: lista.at(-1).t });
+    if (lista.length && !meuPedido(onde)) registrar({ ...avisoDePedido(onde), t: lista.at(-1).t });
   });
 
   const folhaAvisosViva = () => {};
@@ -802,7 +826,7 @@
     const tipo = avisoTocado;
     avisoTocado = null;
     if (tipo !== 'pedido') return;
-    if (pedidos().some(v => v.quem !== 'eu')) folhaResponder(pedidos()[0].t);
+    if (pedidosDosOutros().length) responderPedido();
     else avisar('Esse pedido já foi respondido ou venceu.', false);
   }
 
@@ -1082,7 +1106,8 @@
     clearInterval(relogioFolha);
     folhaViva = null;
     abriuEm = performance.now();
-    $('folha').classList.remove('compacta');
+    $('folha').classList.remove('compacta', 'pedem');
+    document.querySelector('.luz.alvo')?.classList.remove('alvo');
     escrever($('folha-titulo'), titulo);
     $('folha-corpo').replaceChildren(...conteudo);
     if (!$('folha').open) $('folha').showModal();
@@ -1122,8 +1147,9 @@
     const s = situacao(p.id);
     return s.cor === cor ? `Vale até ${hora(agora() + VALE)}` : `As marcações mais novas dizem ${SIGNIFICADO[s.cor].toLowerCase()}`;
   };
+  const respondeA = (pedido, p, tipo) => { const alvo = alvoDe(pedido); return alvo ? alvo.tipo === tipo && alvo.p.id === p.id : tipo === 'cor'; };
   function marcar(p, cor) {
-    const esperando = pedidos().filter(v => v.quem !== 'eu').length;
+    const esperando = pedidosDosOutros().filter(v => respondeA(v, p, 'cor')).length;
     alterar(() => `${p.nome}: ${SIGNIFICADO[cor].toLowerCase()}. ${esperando && situacao(p.id).cor === cor ? `Você respondeu a ${pessoas(esperando)}` : efeito(p, cor)}`, () => {
       votar(p.id, 'cor', cor);
       // Quem diz que está fluindo retira a fila que tinha marcado ali.
@@ -1226,20 +1252,68 @@
     folhaViva = () => folhaLuz(p, true);
   }
 
-  function pedir() {
-    alterar(`Pedido feito. Vale até ${hora(agora() + VALE_PEDIDO)} ou até alguém marcar`, () => votar('pedido', 'pedido', 'sim'));
+  function pedir(valor) {
+    alterar(`Pedido feito. Vale até ${hora(agora() + VALE_PEDIDO)} ou até alguém responder`, () => votar('pedido', 'pedido', valor));
     convidarAvisos();
   }
   function tocarPedido() {
     if (meuPedido()) folhaMeuPedido();
-    else if (pedidos().length) folhaResponder(pedidos()[0].t);
-    else pedir();
+    else if (pedidos().length) responderPedido();
+    else folhaPedir();
+  }
+  const caminhoAtual = (p = null) => el('div', { className: 'quem' }, icone('i-' + vista.modo), el('b', { textContent: nomeSentido(vista.sentido) + (p ? `, ${p.nome.toLowerCase()}` : '') }));
+
+  // Quem pede diz o que quer saber e toca no lugar.
+  function folhaPedir(tipo = 'cor') {
+    const oque = (valor, desenho, nome) => {
+      const b = botao('', '', () => folhaPedir(valor));
+      b.append(icone(desenho), tr(nome));
+      b.setAttribute('aria-pressed', valor === tipo);
+      return b;
+    };
+    const foco = document.activeElement?.closest?.('.oque') && [...document.activeElement.parentNode.children].indexOf(document.activeElement);
+    abrir('O que você quer saber?', caminhoAtual(),
+      el('div', { className: 'oque' }, oque('cor', 'i-' + vista.modo, 'Trânsito'), oque('policia', 'i-sirene', 'Fiscalização')),
+      el('div', { className: 'lugares' }, ...pontos().map(p => botao(p.nome, '', () => { fechar(); pedir(`${tipo}:${p.id}`); }))));
+    $('folha').classList.add('compacta', 'pedem');
+    if (typeof foco === 'number') $('folha-corpo').querySelectorAll('.oque button')[foco].focus({ preventScroll: true });
+  }
+
+  // Quem responde vê um lugar só, marcado no mapa, e resolve com um toque.
+  function responderPedido() {
+    const pedido = pedidosDosOutros()[0];
+    const alvo = alvoDe(pedido);
+    if (!alvo) return folhaResponder(pedido.t);
+    const { tipo, p } = alvo;
+    const opcao = (tom, desenho, nome, acao) => {
+      const b = botao('', '', () => { fechar(); acao(); });
+      b.dataset.cor = tom;
+      b.append(el('span', { className: 'disco' }, icone(desenho)), tr(nome));
+      return b;
+    };
+    const opcoes = tipo === 'policia'
+      ? [opcao('policia', 'i-sirene', 'Sim', () => responderFiscal(p, true)), opcao('nenhuma', 'i-xis', 'Não', () => responderFiscal(p, false))]
+      : ['vermelho', 'amarelo', 'verde'].map(cor => opcao(cor, 'i-' + cor, SIGNIFICADO[cor], () => marcar(p, cor)));
+    const tambem = !meuPedido() && botao('Também quero saber', 'apagar', () => { fechar(); pedir(pedido.valor); });
+    abrir(pergunta(pedido), caminhoAtual(tipo === 'policia' ? p : null),
+      el('div', { className: `operacoes ${tipo === 'policia' ? 'duas' : 'tres'}` }, ...opcoes),
+      el('div', { className: 'fim' }, el('span', { textContent: 'Não responda dirigindo' }), ...(tambem ? [tambem] : [])));
+    $('folha').classList.add('compacta', 'pedem');
+    document.querySelector(`.luz[data-ponto=${p.id}]`).classList.add('alvo');
+  }
+  function responderFiscal(p, tem) {
+    const n = pedidosDosOutros().filter(v => respondeA(v, p, 'policia')).length;
+    const meuTipo = doTipo(p.id, 'policia').find(v => v.quem === 'eu' && agora() - v.t < VALE)?.valor;
+    alterar(`${p.nome}: ${tem ? 'fiscalização segurando a fila' : 'fiscalização não segura a fila'}${n ? `. Você respondeu a ${pessoas(n)}` : ''}`, () => votar(p.id, 'policia', tem && (meuTipo || true)));
   }
 
   function folhaMeuPedido() {
-    const n = pedidos().length;
-    abrir('Seu pedido está ativo',
-      el('p', { textContent: `${nomeTela(vista)}. ${n > 1 ? `${n} pessoas esperando, com você` : 'Só você pediu até agora'}. Vale até ${hora(meuPedido().t + VALE_PEDIDO)}. Quem está com o app aberto vê o pedido, e você recebe um aviso quando alguém marcar.` }),
+    const meu = meuPedido();
+    const alvo = alvoDe(meu);
+    const outros = pedidosDosOutros().length;
+    abrir('Seu pedido está ativo', caminhoAtual(alvo?.p),
+      el('p', { textContent: `${!alvo ? 'Atualização' : alvo.tipo === 'policia' ? 'Fiscalização' : 'Trânsito'}. Vale até ${hora(meu.t + VALE_PEDIDO)} ou até alguém responder.` }),
+      ...(outros ? [botao(`Responder a ${pessoas(outros)}`, 'cheia principal', responderPedido)] : []),
       botao('Cancelar meu pedido', 'cheia', () => {
         fechar();
         alterar('Pedido cancelado', () => { dados.votos = dados.votos.filter(v => !(v.quem === 'eu' && v.k === chave('pedido'))); });
@@ -1283,7 +1357,7 @@
       }));
     });
     const fim = el('div', { className: 'fim' }, mudouNoCartao ? botao('Pronto', 'principal', fechar)
-      : quantos ? botao('Também quero saber', 'apagar', () => { fechar(); pedir(); }) : botao('Agora não', 'apagar', fechar));
+      : quantos ? botao('Também quero saber', 'apagar', () => folhaPedir()) : botao('Agora não', 'apagar', fechar));
     if (quantos) {
       abrir(tituloPedido(quantos),
         el('p', { className: 'relato', textContent: `${nomeTela(vista)}. Está vendo a ponte? Toque em como está agora.` }), ...linhas, fim);
@@ -1453,7 +1527,7 @@
       linha(bola('nada'), 'Cinza', 'Ninguém marcou na última hora.')),
     el('div', { className: 'tipos nomes' }, ...[...Object.entries(POLICIAS), [null, 'Polícia']].map(([tipo, nome]) => el('span', {}, iconePolicia(tipo), nome))),
     el('p', { textContent: 'O anel em volta da luz vai se esvaziando até a marcação sumir. Uma segunda luz pequena no canto avisa que há opiniões diferentes.' }),
-    el('p', { textContent: `A mão embaixo do mapa pede atualização a quem está com o app aberto. O pedido vale ${VALE_PEDIDO / MINUTO} minutos ou até alguém marcar. Uma bolinha lilás no sentido, na moto, no carro ou no a pé mostra que há pedido ali.` }));
+    el('p', { textContent: `A mão embaixo do mapa pede atualização a quem está com o app aberto. O pedido vale ${VALE_PEDIDO / MINUTO} minutos ou até alguém responder. Uma bolinha lilás no sentido, na moto, no carro ou no a pé mostra que há pedido ali.` }));
   }
 
   // Com uma travessia esquecida, a entrada na fila já é conhecida; sem ela, conta de agora para trás.
@@ -1653,6 +1727,7 @@
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) fechar();
   });
   $('folha').addEventListener('close', () => {
+    document.querySelector('.luz.alvo')?.classList.remove('alvo');
     clearInterval(relogioFolha);
     folhaViva = null;
     // O aviso com "Desfazer" ficou atrás do cartão: mostra de novo.
