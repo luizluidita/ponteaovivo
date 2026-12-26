@@ -217,6 +217,9 @@ h1 { overflow: hidden; text-overflow: ellipsis; }
 .resposta button { min-height: 44px; padding: 0 2px; font-size: 13.5px; border-radius: 12px; border: 3px solid transparent; color: var(--escuro); background: var(--o); }
 .resposta button[aria-pressed=true] { border-color: #10373c; } .resposta button[aria-pressed=true]::before { content: "✓"; margin-right: -4px; }
 .resposta [data-cor=vermelho] { --o: var(--vermelho); } .resposta [data-cor=amarelo] { --o: var(--amarelo); } .resposta [data-cor=verde] { --o: var(--verde); }
+@media (max-width: 400px) { .acoes button { font-size: 16px; gap: 6px; padding: 0 4px; } .acoes button svg { width: 24px; height: 24px; } }
+@media (max-width: 345px) { .acoes button { font-size: 14px; gap: 5px; } .acoes button svg { width: 20px; height: 20px; } }
+@media (orientation: landscape) and (max-height: 520px) { .acoes button { font-size: 13.5px; gap: 5px; } .acoes button svg { width: 19px; height: 19px; } }
 @media (prefers-reduced-motion: reduce) { #marcar[data-estado=responder] { animation: none; } }
 
 /* ---------- Notificações ---------- */

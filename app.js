@@ -312,8 +312,10 @@
   }
 
   let relogioAviso;
+  const FOLGA_NOVIDADE = 20000;
+  let novidadeEm = -Infinity;
   // acao: [nome do botão, o que fazer], no lugar do "Desfazer".
-  function avisar(texto, comDesfazer, acao = null) {
+  function avisar(texto, comDesfazer, acao = null, tempo = acao ? 20000 : 7000) {
     escrever($('aviso-texto'), texto);
     $('aviso-acao').hidden = !acao;
     if (acao) {
@@ -323,7 +325,7 @@
     $('desfazer').hidden = !comDesfazer;
     $('aviso').hidden = false;
     clearTimeout(relogioAviso);
-    relogioAviso = setTimeout(() => { $('aviso').hidden = true; }, acao ? 20000 : 7000);
+    relogioAviso = setTimeout(() => { $('aviso').hidden = true; }, tempo);
   }
 
   /* ---------- Sons ---------- */
@@ -508,7 +510,10 @@
     const falas = ditos.map(n => n.fala || (SONS[n.som].exemplo && n.texto)).filter(Boolean);
     tocar(novos[0].som, falas.length ? `Atenção! ${falas.join('. ')}.` : undefined);
     // Não tira da tela o "Desfazer" de quem acabou de marcar, a não ser para mostrar a resposta que a pessoa pediu.
-    if (texto && ($('aviso').hidden || $('desfazer').hidden || novos.some(n => n.som === 'resposta'))) avisar(texto, false);
+    // Novidade dos outros é curta e dá uma folga antes da próxima: com muita gente marcando, tapava a linha do histórico sem parar. A luz já mudou no mapa.
+    if (!texto) return;
+    if (novos.some(n => n.som === 'resposta')) avisar(texto, false);
+    else if ($('aviso').hidden && Date.now() - novidadeEm > FOLGA_NOVIDADE) { novidadeEm = Date.now(); avisar(texto, false, null, 4000); }
   }
 
   function mostrarSom() {
@@ -1108,6 +1113,7 @@
   let folhaViva = null;       // refaz o cartão aberto quando os dados mudam
   let abriuEm = -Infinity;    // o conteúdo acabou de mudar embaixo do dedo
   let mudouSozinha = -Infinity;
+  let botoesDeAntes = [];     // onde estava cada botão quando o cartão mudou sozinho
   let ultimoClique = null;
   function abrir(titulo, ...conteudo) {
     clearInterval(relogioFolha);
@@ -1253,6 +1259,7 @@
         return;
       }
       mudouSozinha = performance.now();
+      botoesDeAntes = [...$('folha-corpo').querySelectorAll('button')].map(b => [b.getBoundingClientRect(), b.textContent]);
     }
     abrir(p.nome, ...partes);
     $('folha').classList.add('compacta');
@@ -1691,7 +1698,10 @@
     const repetido = antes && agoraMs - antes.t < 450 && agoraMs - abriuEm < 450 && Math.hypot(e.clientX - antes.x, e.clientY - antes.y) < 40;
     // Fechar vale sempre: com muita gente marcando, o cartão muda a toda hora e o ✕ parecia travado.
     const fechando = e.target === $('folha') || e.target.closest('#fechar');
-    if (repetido || (agoraMs - mudouSozinha < 350 && !fechando)) { e.stopPropagation(); e.preventDefault(); }
+    // O cartão mudou sozinho na hora do toque: só vale se embaixo do dedo continua o mesmo botão.
+    const era = botoesDeAntes.find(([q]) => e.clientX >= q.left && e.clientX <= q.right && e.clientY >= q.top && e.clientY <= q.bottom)?.[1];
+    const trocou = agoraMs - mudouSozinha < 350 && !fechando && era !== e.target.closest('button')?.textContent;
+    if (repetido || trocou) { e.stopPropagation(); e.preventDefault(); }
   }, true);
   $('folha').addEventListener('click', e => {
     if (e.target !== $('folha')) return;
