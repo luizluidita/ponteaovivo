@@ -182,7 +182,10 @@ dialog .mensagem { white-space: pre-line; background: #f0f5f5; border-radius: 14
 .operacoes [data-cor=policia] .disco { background: #fff; box-shadow: inset 0 0 0 2px #1557ff; color: #e3202f; } .operacoes [data-cor=policia] svg { width: 25px; height: 25px; stroke-width: 2.4; }
 .filas { grid-template-columns: auto repeat(4, 1fr); align-items: center; margin-top: 8px; } .filas span { font-size: 13.5px; font-weight: 650; padding-right: 4px; }
 .filas button { min-height: 44px; padding: 0 4px; font-size: 14px; border-radius: 12px; }
-.quais { grid-template-columns: auto repeat(3, 1fr); }
+.tipos { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-top: 8px; }
+.tipos button { flex-direction: column; gap: 3px; min-height: 64px; padding: 6px 2px 5px; font-size: 12px; font-weight: 600; border-radius: 12px; background: #fff; border: 2px solid #d3e0de; color: #40595d; }
+.tipos button[aria-pressed=true] { border-color: #10373c; background: #e3f1ee; color: inherit; } .nomes { margin-top: 14px; } .nomes span { display: grid; justify-items: center; gap: 3px; font-size: 13px; font-weight: 600; }
+.tipos svg { fill: none; width: 34px; height: 34px; color: #e3202f; }
 .fim { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 8px; }
 .fim button { min-height: 44px; font-size: 14px; padding: 0 18px; border-radius: 12px; } .fim .apagar { background: none; border: 1.5px solid #b9cbcb; margin-right: auto; padding: 0 12px; }
 .compacta .dica { margin: 8px 0 0; font-size: 13px; }
@@ -273,10 +276,12 @@ dialog:not(.compacta) .folha-topo { margin-bottom: 8px; }
 @media (max-height: 600px) and (orientation: portrait) { .app { gap: 6px; } .acoes button { min-height: 46px; } }
 /* Mapa baixo: nome e idade na mesma linha, para uma luz não cobrir a outra. */
 @container (max-height: 285px) and (max-width: 420px) {
-  .luz .nome { font-size: 12px; line-height: 18px; padding: 0 6px; margin-top: 5px; white-space: nowrap; display: block; } .luz .nome small { display: inline; font-size: 11px; margin-left: 4px; } .luz .nome .tipo { display: none; }
+  .luz .nome { font-size: 12px; line-height: 18px; padding: 0 6px; margin-top: 5px; white-space: nowrap; display: block; } .luz .nome small { display: inline; font-size: 11px; margin-left: 4px; }
   .luz .cor { width: 40px; height: 40px; } .luz[data-ponto=esquerda], .luz[data-ponto=direita] { top: 24%; } .luz[data-ponto=ponte] { left: 78%; top: 54%; } .luz[data-ponto=acesso] { left: 25%; top: 70%; }
   .cidade { font-size: 12px; padding: 1px 9px; } .norte { top: 3px; } .sul { bottom: 3px; }
 }
 /* Tela muito baixa: o mapa precisa do espaço, e as luzes já dizem o mesmo. */
 @media (max-height: 500px) and (orientation: portrait) { #frase { display: none; } .mapa { grid-row: 4; } .acoes { grid-row: 6; } footer { grid-row: 7; } .app { grid-template-rows: auto auto 0 minmax(0, 1fr) auto auto auto; } }
 @media (orientation: landscape) and (max-height: 520px) { .app h1 { font-size: 14px; letter-spacing: -.3px; } }
+/* Celular deitado: ícone ao lado do nome, para o cartão caber. */
+@media (orientation: landscape) and (max-height: 520px) { .tipos { margin-top: 6px; } .tipos button { flex-direction: row; gap: 6px; min-height: 44px; padding: 2px; } .tipos svg { width: 28px; height: 28px; } .compacta .dica { margin-top: 4px; } }
