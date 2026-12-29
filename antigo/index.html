@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Ponte ao Vivo</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#071f29">
+<link rel="icon" href="icone-192.png">
+<style>
+  body { margin: 0; padding: 48px 20px; background: #071f29; color: #f5fbff; font: 18px/1.45 system-ui, sans-serif; text-align: center; }
+  img { width: 96px; border-radius: 22px; }
+  a { display: inline-block; margin-top: 12px; padding: 16px 28px; border-radius: 14px; background: #63f3bd; color: #06232c; font-weight: 700; text-decoration: none; }
+</style>
+</head>
+<body>
+<img src="icone-192.png" alt="">
+<h1>O Ponte ao Vivo mudou de endereço</h1>
+<p lang="es">Ponte ao Vivo cambió de dirección</p>
+<a id="ir" href="https://ponteaovivo.pages.dev/">Abrir / Abrir la app</a>
+<script>
+(async () => {
+  'use strict';
+  const NOVO = document.getElementById('ir').href;
+  const guardado = {};
+  let avisos = false;
+  try {
+    ['v2', 'v1', 'idioma', 'som', 'voz', 'perto', 'v2:feedback'].forEach(c => {
+      const valor = localStorage.getItem('ponte-ao-vivo:' + c);
+      if (valor !== null) guardado['ponte-ao-vivo:' + c] = valor;
+    });
+    avisos = ['pedidos', 'respostas'].includes(localStorage.getItem('ponte-ao-vivo:avisos')) && self.Notification?.permission === 'granted';
+  } catch { /* sem armazenamento: vai sem nada */ }
+  // Troca o sw.js do app pelo daqui, que só mostra os avisos de quem ainda não ligou no endereço novo.
+  try { (await navigator.serviceWorker?.getRegistration())?.update().catch(() => {}); } catch { /* segue */ }
+  const instalado = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const texto = JSON.stringify({ guardado, avisos, instalado, abrir: location.hash.slice(1) });
+  const b64 = btoa(Array.from(new TextEncoder().encode(texto), b => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const destino = NOVO + '#veio=' + b64;
+  document.getElementById('ir').href = destino;
+  location.replace(destino);
+})();
+</script>
+</body>
+</html>

@@ -5,7 +5,7 @@ App para marcar como está a travessia da Ponte da Amizade (Ciudad del Este ↔ 
 É um site estático instalável (PWA), sem dependências nem etapa de build. Para rodar:
 
 ```
-python3 -m http.server 8000
+python3 -m http.server 8000 -d site
 ```
 
 e abra http://localhost:8000.
@@ -16,11 +16,21 @@ O app aponta para o projeto Supabase `ponte-ao-vivo`. O rodapé mostra "Ao vivo"
 
 Para montar em outro servidor: aplique os arquivos `servidor/*.sql`, na ordem dos números, num projeto Supabase e troque `SERVIDOR` (endereço e chave pública) no início de `app.js`.
 
+## Onde fica no ar
+
+Cloudflare Pages publica só a pasta `site/` (ver `wrangler.toml`). `antigo/` é o site que fica no endereço antigo e leva as pessoas para o novo.
+
 ## Arquivos
+
+Em `site/`:
 
 - `index.html`: tela e ícones
 - `estilo.css`: aparência
 - `app.js`: marcações, pessoas no app, desfazer, travessias e horários
+- `chegada.js`: recebe o que o app guardava no endereço antigo
 - `recados.html`: lista dos feedbacks recebidos; só abre com o link que traz a senha
 - `sw.js` e `manifest.webmanifest`: instalação e uso sem internet
+
+Fora do site:
+
 - `servidor/`: banco das marcações compartilhadas (Supabase)

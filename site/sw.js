@@ -1,8 +1,8 @@
 // Rede primeiro, para receber versões novas; o cache entra quando não há internet ou ela não responde.
 importScripts('idioma.js', 'avisos.js');
-const CACHE = 'ponte-ao-vivo-v32';
+const CACHE = 'ponte-ao-vivo-v33';
 const ESPERA = 3000;
-const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'idioma.js', 'avisos.js', 'manifest.webmanifest', 'icones/marca.svg', 'icones/icone.svg', 'icones/icone-192.png'];
+const ARQUIVOS = ['./', 'chegada.js', 'estilo.css', 'app.js', 'idioma.js', 'avisos.js', 'manifest.webmanifest', 'icones/marca.svg', 'icones/icone.svg', 'icones/icone-192.png'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS.map(a => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(

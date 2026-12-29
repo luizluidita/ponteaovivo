@@ -1,0 +1,4 @@
+# Cloudflare Pages: só a pasta site/ vai ao ar. servidor/ e antigo/ ficam fora do site.
+name = "ponteaovivo"
+pages_build_output_dir = "./site"
+compatibility_date = "2026-12-01"

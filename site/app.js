@@ -1800,6 +1800,13 @@
   conferirPerto();
   setInterval(conferirPerto, MINUTO);
   if (tipoAviso === 'avisos') folhaAvisos();
+  // Veio do endereço antigo (chegada.js): avisos e instalação não passam de um endereço para o outro.
+  else if (!telaAviso && self.chegada && (self.chegada.avisos || self.chegada.instalado)) {
+    abrir('O app mudou de endereço',
+      el('p', { textContent: 'Suas marcações e opções vieram junto.' }),
+      ...(self.chegada.instalado ? [el('p', { textContent: 'Instale de novo e apague o ícone antigo.' }), botao('Instalar app', 'cheia', () => $('instalar').click())] : []),
+      ...(self.chegada.avisos && PODE_AVISAR ? [el('p', { textContent: 'Para continuar recebendo avisos com o app fechado, ligue as notificações de novo.' }), botao('Ligar notificações', 'cheia principal', () => trocarAvisos('pedidos'))] : []));
+  }
   // O navegador pode trocar o endereço de entrega: confirma a inscrição a cada abertura.
   if (avisosLigados()) inscrever(avisos).catch(() => {});
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
