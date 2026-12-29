@@ -177,7 +177,7 @@ dialog .mensagem { white-space: pre-line; background: #f0f5f5; border-radius: 14
 .compacta h2 { font-size: 18px; } .compacta #fechar { width: 44px; min-height: 44px; margin-right: -8px; background: none; }
 .compacta .relato { margin: -8px 44px 10px 0; font-size: 13.5px; line-height: 1.3; }
 .compacta .seguranca { margin-top: 8px !important; font-size: 11.5px !important; }
-.operacoes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.operacoes { display: grid; grid-template-columns: 1fr 1.4fr 1fr 1fr; gap: 6px; }
 .operacoes button { flex-direction: column; gap: 4px; min-height: 72px; padding: 7px 2px 6px; font-size: 13.5px; border-radius: 12px; border: 2px solid transparent; }
 .operacoes button[aria-pressed=true] { background: #fff; border-color: #10373c; }
 .operacoes button[aria-pressed=true]::after { content: "✓"; position: absolute; top: 3px; right: 6px; font-size: 13px; line-height: 1; }
@@ -190,12 +190,16 @@ dialog .mensagem { white-space: pre-line; background: #f0f5f5; border-radius: 14
 .filas button { min-height: 44px; padding: 0 4px; font-size: 14px; border-radius: 12px; }
 .tipos { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-top: 8px; }
 .tipos button { flex-direction: column; gap: 3px; min-height: 64px; padding: 6px 2px 5px; font-size: 12px; font-weight: 600; border-radius: 12px; background: #fff; border: 2px solid #d3e0de; color: #40595d; }
-.tipos button[aria-pressed=true] { border-color: #10373c; background: #e3f1ee; color: inherit; } .nomes { margin-top: 14px; } .nomes span { display: grid; justify-items: center; gap: 3px; font-size: 13px; font-weight: 600; }
+.tipos button[aria-pressed=true] { border-color: #10373c; background: #e3f1ee; color: inherit; } .nomes { margin-top: 14px; grid-auto-columns: auto; } .nomes span { display: grid; justify-items: center; gap: 3px; font-size: 13px; font-weight: 600; }
 .tipos svg { fill: none; width: 34px; height: 34px; color: #e3202f; }
 .fim { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 8px; }
 .fim button { min-height: 44px; font-size: 14px; padding: 0 18px; border-radius: 12px; } .fim .apagar { background: none; border: 1.5px solid #b9cbcb; margin-right: auto; padding: 0 12px; }
 .compacta .dica { margin: 8px 0 0; font-size: 13px; }
 @media (orientation: landscape) and (max-height: 520px) { .compacta { border-radius: 20px; } }
+
+/* "Fiscalização" é a palavra mais comprida: a coluna dela é mais larga, e a letra encolhe nas telas estreitas. */
+@media (max-width: 379px) { .compacta .operacoes [data-cor=policia] { font-size: 12.5px; } }
+@media (max-width: 339px) { .compacta .operacoes { gap: 4px; } .compacta .operacoes [data-cor=policia] { font-size: 11px; } .compacta .operacoes button { padding-inline: 1px; } }
 
 /* ---------- Pouca altura e letra grande ---------- */
 @container (max-height: 330px) { #som, #pausa { width: 44px; min-height: 44px; right: 4px; } #som { right: 50px; bottom: 6px; } }
