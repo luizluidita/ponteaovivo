@@ -13,13 +13,13 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 const MODOS: Record<string, string> = { carro: 'carro', moto: 'moto', pe: 'a pé' };
 const SITUACAO: Record<string, string> = { verde: 'fluindo', amarelo: 'lento', vermelho: 'parado' };
 const LUGAR: Record<string, string> = {
-  ponte: 'na ponte', acesso: 'no acesso', esquerda: 'na faixa da esquerda', direita: 'na faixa da direita',
+  ponte: 'na ponte', acesso: 'na entrada da ponte', esquerda: 'na faixa da esquerda', direita: 'na faixa da direita',
   faixa: 'na faixa das motos', passarela: 'na passarela',
 };
 
 // Os mesmos textos do app (COMO_ESTA, em app.js): o sw.js traduz a frase pronta.
 const COMO_ESTA: Record<string, string> = {
-  ponte: 'Como está a ponte?', acesso: 'Como está o acesso?', esquerda: 'Como está a esquerda?', direita: 'Como está a direita?',
+  ponte: 'Como está a ponte?', acesso: 'Como está a entrada da ponte?', esquerda: 'Como está a esquerda?', direita: 'Como está a direita?',
   faixa: 'Como está a faixa das motos?', passarela: 'Como está a passarela?',
 };
 

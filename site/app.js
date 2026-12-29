@@ -24,12 +24,16 @@
   ];
 
   // A posição de cada ponto no mapa está no CSS (data-ponto).
-  const COMUNS = [{ id: 'ponte', nome: 'Ponte' }, { id: 'acesso', nome: 'Acesso' }];
+  // Em cima da ponte valem as faixas; 'acesso' é a fila antes de subir (o código ficou o antigo, por causa do servidor).
+  const ENTRADA = { id: 'acesso', nome: 'Entrada da ponte' };
   const PONTOS = {
-    carro: [{ id: 'esquerda', nome: 'Esquerda' }, { id: 'direita', nome: 'Direita' }, ...COMUNS],
-    moto: [{ id: 'faixa', nome: 'Motos' }, ...COMUNS],
-    pe: [{ id: 'passarela', nome: 'Passarela' }, ...COMUNS],
+    carro: [{ id: 'esquerda', nome: 'Esquerda' }, { id: 'direita', nome: 'Direita' }, ENTRADA],
+    moto: [{ id: 'faixa', nome: 'Motos' }, ENTRADA],
+    pe: [{ id: 'passarela', nome: 'Passarela' }, ENTRADA],
   };
+  // O ponto 'ponte' saiu porque repetia as faixas. Quem ainda está com o app antigo marca nele: vale para as faixas daquele modo.
+  const PONTE_ANTIGA = { id: 'ponte', nome: 'Ponte' };
+  const faixasDe = modo => PONTOS[modo].filter(p => p !== ENTRADA).map(p => p.id);
   const CIDADES = { foz: ['b-br', 'Foz do Iguaçu'], cde: ['b-py', 'Ciudad del Este'] };
 
   // Os textos daqui para baixo são em português; el(), rotulo() e escrever() mostram no idioma escolhido.
@@ -157,7 +161,14 @@
     dados.votos = dados.votos.filter(v => !(v.k === k && v.tipo === tipo && v.quem === quem));
     dados.votos.push({ k, tipo, valor, quem, t });
   }
-  const doTipo = (id, tipo, onde) => dados.votos.filter(v => v.k === chave(id, onde) && v.tipo === tipo && v.t <= agora()).sort((a, b) => b.t - a.t);
+  // Onde estão as marcações de uma luz: nela e, nas faixas, também no ponto antigo.
+  const chavesDe = (id, onde = vista) => [id, ...(faixasDe(onde.modo).includes(id) ? [PONTE_ANTIGA.id] : [])].map(i => chave(i, onde));
+  const doTipo = (id, tipo, onde) => {
+    const chaves = chavesDe(id, onde);
+    const lista = dados.votos.filter(v => chaves.includes(v.k) && v.tipo === tipo && v.t <= agora()).sort((a, b) => b.t - a.t);
+    const meu = lista.find(v => v.quem === 'eu'); // um voto só por luz: o meu mais novo
+    return lista.filter(v => v.quem !== 'eu' || v === meu);
+  };
 
   // Polícia num ponto: quem confirma (dentro) e quem já disse que ela saiu (fora). Com uma confirmação só, um "saiu" basta;
   // com mais, são precisos dois, sem ninguém confirmar no meio. Quando acaba, a contagem recomeça do zero.
@@ -260,7 +271,7 @@
      A mão baixa quando alguém marca aquilo naquele ponto (no geral, o trânsito de qualquer luz da tela), ou depois de VALE_PEDIDO. */
   const alvoDe = pedido => {
     const [tipo, ponto] = String(pedido.valor).split(':');
-    const p = Object.values(PONTOS).flat().find(x => x.id === ponto);
+    const p = [...Object.values(PONTOS).flat(), PONTE_ANTIGA].find(x => x.id === ponto);
     return p && ['cor', 'policia'].includes(tipo) ? { tipo, p } : null;
   };
   const respostaA = pedido => {
@@ -334,8 +345,8 @@
   // Só trânsito parado e polícia têm voz (exemplo); com muita gente marcando, falar tudo cansava.
   // Bipes criados aqui mesmo, sem arquivos: cada nota é [início em s, duração em s, frequência em Hz].
   const SONS = {
-    parou: { nome: 'Trânsito parou', notas: [0, .13, .26, .55, .68, .81].map(t => [t, .08, 1760]), exemplo: 'Atenção! Trânsito parado na ponte.' },
-    policia: { nome: 'Fiscalização', notas: [[0, .1, 1480], [.12, .1, 1976], [.24, .1, 1480], [.36, .1, 1976]], exemplo: 'Atenção! Fiscalização no acesso.' },
+    parou: { nome: 'Trânsito parou', notas: [0, .13, .26, .55, .68, .81].map(t => [t, .08, 1760]), exemplo: 'Atenção! Trânsito parado na faixa da direita.' },
+    policia: { nome: 'Fiscalização', notas: [[0, .1, 1480], [.12, .1, 1976], [.24, .1, 1480], [.36, .1, 1976]], exemplo: 'Atenção! Fiscalização na entrada da ponte.' },
     fila: { nome: 'Fila', notas: [[0, .09, 1568], [.17, .09, 1568], [.34, .09, 1568]] },
     lento: { nome: 'Trânsito lento', notas: [[0, .12, 1319], [.24, .12, 1319]] },
     liberou: { nome: 'Trânsito liberou', notas: [[0, .09, 1319], [.13, .16, 1976]] },
@@ -346,11 +357,11 @@
     desfazer: { nome: 'Desfazer', notas: [[0, .05, 1319], [.08, .07, 988]], volume: .4 },
   };
   const LUGAR = {
-    ponte: 'na ponte', acesso: 'no acesso', esquerda: 'na faixa da esquerda', direita: 'na faixa da direita',
+    ponte: 'na ponte', acesso: 'na entrada da ponte', esquerda: 'na faixa da esquerda', direita: 'na faixa da direita',
     faixa: 'na faixa das motos', passarela: 'na passarela',
   };
   const COMO_ESTA = {
-    ponte: 'Como está a ponte?', acesso: 'Como está o acesso?', esquerda: 'Como está a esquerda?', direita: 'Como está a direita?',
+    ponte: 'Como está a ponte?', acesso: 'Como está a entrada da ponte?', esquerda: 'Como está a esquerda?', direita: 'Como está a direita?',
     faixa: 'Como está a faixa das motos?', passarela: 'Como está a passarela?',
   };
   const CHAVE_VOZ = 'ponte-ao-vivo:voz';
@@ -655,7 +666,11 @@
     if (marcas === marcasVistas && Math.abs(Date.now() - historicoEm) < MINUTO) return;
     try {
       const lista = await chamar('historico', {}, false);
-      historico = lista.map(v => ({ k: v.k, tipo: v.tipo, valor: v.valor, t: Date.now() - v.ha * 1000 }));
+      historico = lista.flatMap(v => {
+        const [sentido, modo, id] = v.k.split('/');
+        const ids = id === PONTE_ANTIGA.id ? faixasDe(modo) : [id];
+        return ids.map(i => ({ k: `${sentido}/${modo}/${i}`, tipo: v.tipo, valor: v.valor, t: Date.now() - v.ha * 1000 }));
+      });
       historicoFalhou = false;
       marcasVistas = marcas;
       historicoEm = Date.now();
@@ -1101,9 +1116,8 @@
 
   function desenharVeiculos() {
     const g = $('veiculos');
-    // Vale a luz da ponte; sem relato nela, o ponto mais travado deste caminho. Sem nenhum relato, pista vazia.
-    const daPonte = situacao('ponte');
-    const { cor, fase } = daPonte.fase === 'nada' ? piorPonto(vista) : daPonte;
+    // Vale o ponto mais travado deste caminho, como na frase. Sem nenhum relato, pista vazia.
+    const { cor, fase } = piorPonto(vista);
     g.hidden = vista.modo === 'pe' || cor === 'nada';
     g.dataset.fase = fase || 'nada';
     const { clientWidth: largura, clientHeight: altura } = g.parentElement;
@@ -1204,7 +1218,7 @@
     alterar(() => `${p.nome}: ${SIGNIFICADO[cor].toLowerCase()}. ${esperando && situacao(p.id).cor === cor ? `Você respondeu a ${pessoas(esperando)}` : efeito(p, cor)}`, () => {
       votar(p.id, 'cor', cor);
       // Quem diz que está fluindo retira a fila que tinha marcado ali.
-      if (cor === 'verde') dados.votos = dados.votos.filter(v => !(v.quem === 'eu' && v.tipo === 'fila' && v.k === chave(p.id)));
+      if (cor === 'verde') dados.votos = dados.votos.filter(v => !(v.quem === 'eu' && v.tipo === 'fila' && chavesDe(p.id).includes(v.k)));
     });
   }
   function marcarFila(p, fila) {
@@ -1222,9 +1236,9 @@
 
   // Tira só o que é meu nesta luz; o que os outros marcaram continua.
   function tirar(p, tipos, texto) {
-    const k = chave(p.id);
+    const chaves = chavesDe(p.id);
     alterar(`${p.nome}: ${texto}`, () => {
-      dados.votos = dados.votos.filter(v => !(v.quem === 'eu' && v.k === k && tipos.includes(v.tipo)));
+      dados.votos = dados.votos.filter(v => !(v.quem === 'eu' && chaves.includes(v.k) && tipos.includes(v.tipo)));
     });
   }
 
@@ -1350,7 +1364,7 @@
       el('div', { className: `operacoes ${tipo === 'policia' ? 'duas' : 'tres'}` }, ...opcoes),
       el('div', { className: 'fim' }, el('span', { textContent: 'Não responda dirigindo' }), ...(tambem ? [tambem] : [])));
     $('folha').classList.add('compacta', 'pedem');
-    document.querySelector(`.luz[data-ponto=${p.id}]`).classList.add('alvo');
+    document.querySelector(`.luz[data-ponto=${p.id}]`)?.classList.add('alvo'); // o ponto antigo não tem luz
   }
   function responderFiscal(p, tem) {
     const n = pedidosDosOutros().filter(v => respondeA(v, p, 'policia')).length;
