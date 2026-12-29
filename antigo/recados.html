@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Feedbacks recebidos</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<p><a id="ir" href="https://ponteaovivo.pages.dev/recados">Abrir os feedbacks no endereço novo</a></p>
+<script>
+// O código vem depois do "#" e segue junto; o navegador não o manda para servidor nenhum.
+const ir = document.getElementById('ir');
+ir.href += location.hash;
+location.replace(ir.href);
+</script>
+</body>
+</html>
