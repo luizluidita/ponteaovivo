@@ -13,13 +13,13 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 const MODOS: Record<string, string> = { carro: 'carro', moto: 'moto', pe: 'a pé' };
 const SITUACAO: Record<string, string> = { verde: 'fluindo', amarelo: 'lento', vermelho: 'parado' };
 const LUGAR: Record<string, string> = {
-  ponte: 'na ponte', acesso: 'na entrada da ponte', esquerda: 'na faixa da esquerda', direita: 'na faixa da direita',
+  ponte: 'na ponte', acesso: 'no acesso', esquerda: 'na faixa da esquerda', direita: 'na faixa da direita',
   faixa: 'na faixa das motos', passarela: 'na passarela',
 };
 
 // Os mesmos textos do app (COMO_ESTA, em app.js): o sw.js traduz a frase pronta.
 const COMO_ESTA: Record<string, string> = {
-  ponte: 'Como está a ponte?', acesso: 'Como está a entrada da ponte?', esquerda: 'Como está a esquerda?', direita: 'Como está a direita?',
+  ponte: 'Como está a ponte?', acesso: 'Como está o acesso?', esquerda: 'Como está a esquerda?', direita: 'Como está a direita?',
   faixa: 'Como está a faixa das motos?', passarela: 'Como está a passarela?',
 };
 
@@ -50,16 +50,12 @@ function mensagem(a: Aviso) {
   const onde = `${sentido === 'foz' ? 'CDE → Foz' : 'Foz → CDE'}, ${MODOS[modo]}`;
   const comum = { tela: a.tela, tipo: a.tipo, tag: `${a.tipo}/${a.tela}` };
   if (a.tipo === 'resposta') {
-    const titulo = a.sobre === 'policia' ? `${a.cor ? 'Fiscalização segurando a fila' : 'Fiscalização não segura a fila'} ${LUGAR[a.ponto!]}` : `Trânsito ${SITUACAO[a.cor!]} ${LUGAR[a.ponto!]}`;
+    const titulo = a.sobre === 'policia' ? `${a.cor ? 'Fiscalização' : 'Sem fiscalização'} ${LUGAR[a.ponto!]}` : `Trânsito ${SITUACAO[a.cor!]} ${LUGAR[a.ponto!]}`;
     return { ...comum, titulo, corpo: `Responderam seu pedido: ${onde}.` };
   }
   // valor: "cor:direita" ou "policia:direita" diz o que a pessoa quer saber; "sim" é o pedido geral, dos apps antigos.
   const [sobre, ponto] = (a.valor ?? '').split(':');
-  if (a.n === 1 && COMO_ESTA[ponto]) {
-    return sobre === 'policia'
-      ? { ...comum, titulo: 'Fiscalização segura a fila?', corpo: `${onde}, ${LUGAR[ponto]}. Toque para responder.` }
-      : { ...comum, titulo: COMO_ESTA[ponto], corpo: `${onde}. Toque para responder.` };
-  }
+  if (a.n === 1 && COMO_ESTA[ponto]) return { ...comum, titulo: COMO_ESTA[ponto], corpo: `${onde}${sobre === 'policia' ? ', fiscalização' : ''}. Toque para responder.` };
   return { ...comum, titulo: `${a.n === 1 ? '1 pessoa pede' : `${a.n} pessoas pedem`} atualização`, corpo: `${onde}. Se você está vendo a ponte, toque para responder.` };
 }
 
