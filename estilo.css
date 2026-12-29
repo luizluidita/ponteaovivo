@@ -323,3 +323,9 @@ dialog:not(.compacta) .folha-topo { margin-bottom: 8px; }
 .alvo .cor { outline: 5px solid #e6dcff; outline-offset: 4px; }
 @media (orientation: landscape) and (max-height: 520px) { .quem { margin-bottom: 8px; } .pedem .operacoes button { min-height: 84px; } .lugares { margin-top: 8px; } .lugares button { min-height: 52px; } }
 @media (max-width: 300px) { .oque button { font-size: 13px; gap: 5px; } .oque [aria-pressed] svg, .oque [aria-pressed]:last-child svg { width: 20px; height: 20px; } }
+
+/* ---------- Feedback ---------- */
+.recado label { display: block; font-weight: 650; margin-bottom: 6px; }
+.recado textarea { display: block; width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; border: 1px solid #b0c9c6; border-radius: 12px; background: #fff; color: inherit; resize: vertical; }
+.recado textarea:focus-visible { outline: 3px solid #3277cc; outline-offset: 1px; }
+.recado button[disabled] { opacity: .6; }

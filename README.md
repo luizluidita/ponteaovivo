@@ -21,5 +21,6 @@ Para montar em outro servidor: aplique os arquivos `servidor/*.sql`, na ordem do
 - `index.html`: tela e ícones
 - `estilo.css`: aparência
 - `app.js`: marcações, pessoas no app, desfazer, travessias e horários
+- `recados.html`: lista dos feedbacks recebidos; só abre com o link que traz a senha
 - `sw.js` e `manifest.webmanifest`: instalação e uso sem internet
 - `servidor/`: banco das marcações compartilhadas (Supabase)

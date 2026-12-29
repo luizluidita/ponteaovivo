@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Feedbacks recebidos</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 560px; padding: 16px 14px 32px; background: #071f29; color: #f5fbff; font: 16px/1.45 "Segoe UI", system-ui, Roboto, sans-serif; }
+  h1 { font-size: 21px; margin: 0; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  button { font: inherit; font-weight: 650; min-height: 46px; padding: 0 16px; border: 0; border-radius: 14px; background: #63f3bd; color: #06232c; }
+  #estado { color: #a6c2cb; margin: 8px 0 14px; }
+  article { background: #153744; border: 1px solid #29505e; border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
+  article.novo { border-color: #63f3bd; }
+  article p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  small { color: #a6c2cb; font-size: 13.5px; }
+  small b { color: #63f3bd; }
+</style>
+</head>
+<body>
+<header><h1>Feedbacks recebidos</h1><button id="atualizar">Atualizar</button></header>
+<p id="estado" role="status"></p>
+<main id="lista"></main>
+<script>
+(() => {
+  'use strict';
+  const SERVIDOR = { url: 'https://sdjjupwlfqnlctnstxxl.supabase.co', chave: 'sb_publishable_xyob7JPrTQSs-BXD7vgz_A_Ta94QA4q' };
+  const VISTO = 'ponte-ao-vivo:recados-visto';
+  const $ = id => document.getElementById(id);
+  const el = (tag, texto) => { const e = document.createElement(tag); e.textContent = texto; return e; }; // só texto: o que as pessoas escrevem nunca vira página
+  const ler = c => { try { return localStorage.getItem(c); } catch { return null; } };
+  // A senha vem depois do "#", que o navegador não manda para o site. Ela fica no endereço para o link poder ser salvo.
+  const senha = () => decodeURIComponent(location.hash.slice(1));
+  const antes = ler(VISTO) || '';
+
+  const TELAS = { foz: 'CDE → Foz', cde: 'Foz → CDE', carro: 'Carro', moto: 'Moto', pe: 'A pé' };
+  const celular = c => [/iPhone|iPad/.test(c) ? 'iPhone' : /Android/.test(c) ? 'Android' : 'Computador',
+    /SamsungBrowser/.test(c) ? 'Samsung' : /Edg/.test(c) ? 'Edge' : /Firefox|FxiOS/.test(c) ? 'Firefox' : /Chrome|CriOS/.test(c) ? 'Chrome' : /Safari/.test(c) ? 'Safari' : '',
+    /^\d+x\d+/.exec(c)?.[0], / es /.test(c) ? 'em espanhol' : ''].filter(Boolean).join(', ');
+
+  async function buscar() {
+    if (!senha()) { $('estado').textContent = 'Este link está incompleto. Abra o link inteiro, com o código no final.'; return; }
+    $('atualizar').disabled = true;
+    $('estado').textContent = 'Buscando…';
+    try {
+      const r = await fetch(`${SERVIDOR.url}/rest/v1/rpc/ler_feedback`, { method: 'POST', headers: { apikey: SERVIDOR.chave, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_senha: senha() }), cache: 'no-store' });
+      if (!r.ok) throw Object.assign(new Error(), { status: r.status });
+      const lista = await r.json();
+      const novos = lista.filter(f => f.t > antes).length;
+      $('estado').textContent = lista.length ? `${lista.length} no total${novos ? `, ${novos} ${novos === 1 ? 'novo' : 'novos'}` : ''}. Os mais recentes vêm primeiro.` : 'Ninguém enviou feedback ainda.';
+      $('lista').replaceChildren(...lista.map(f => {
+        const cartao = document.createElement('article');
+        const pe = document.createElement('small');
+        if (f.t > antes) { cartao.className = 'novo'; pe.append(el('b', 'Novo'), ' · '); }
+        const quando = new Date(f.t).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        pe.append([quando, ...(f.tela || '').split('/').map(x => TELAS[x] || x), celular(f.celular || '')].filter(Boolean).join(' · '));
+        cartao.append(el('p', f.texto), pe);
+        return cartao;
+      }));
+      if (lista[0]) try { localStorage.setItem(VISTO, lista[0].t); } catch { /* tudo aparece como novo */ }
+    } catch (e) {
+      $('estado').textContent = e.status === 403 ? 'O código deste link não confere. Abra o link original.' : 'Não consegui buscar agora. Confira a internet e toque em Atualizar.';
+    }
+    $('atualizar').disabled = false;
+  }
+  $('atualizar').addEventListener('click', buscar);
+  addEventListener('hashchange', buscar);
+  buscar();
+})();
+</script>
+</body>
+</html>

@@ -1395,6 +1395,7 @@
     trocaIdioma.textContent = outro === 'es' ? 'Español' : 'Português'; // cada idioma com o próprio nome
     trocaIdioma.lang = outro;
     const lista = el('div', { className: 'lista' }, trocaIdioma,
+      ...(COMPARTILHA ? [botao('Enviar feedback', '', folhaFeedback)] : []),
       botao(dados.emCurso ? 'Travessia em andamento' : 'Registrar travessia', '', folhaTravessia),
       botao('Horários', '', folhaHorarios),
       botao('Resumo da ponte', '', folhaResumo),
@@ -1411,6 +1412,44 @@
         alterar('Suas marcações desta tela foram limpas', () => { dados.votos = dados.votos.filter(v => v.quem !== 'eu' || !daqui.includes(v.k)); });
       }));
     abrir('Mais opções', lista);
+  }
+
+  /* O texto fica guardado neste aparelho até o servidor confirmar: fechar o cartão ou ficar sem internet não perde o que foi escrito.
+     O código do recado só muda depois do envio, então tentar de novo não duplica. */
+  const RASCUNHO = CHAVE + ':feedback';
+  function folhaFeedback() {
+    let rascunho = {};
+    try { rascunho = JSON.parse(localStorage.getItem(RASCUNHO)) || {}; } catch { /* começa vazio */ }
+    const id = rascunho.id || sortearCodigo();
+    const campo = el('textarea', { id: 'feedback', rows: 5, maxLength: 1000, required: true, value: rascunho.texto || '' });
+    const mandar = el('button', { className: 'cheia principal', textContent: 'Enviar' });
+    const estado = el('p', { className: 'miudo' });
+    estado.setAttribute('role', 'status');
+    const guardar = () => { try { localStorage.setItem(RASCUNHO, JSON.stringify({ id, texto: campo.value })); } catch { /* vale só com o cartão aberto */ } };
+    campo.addEventListener('input', guardar);
+    const form = el('form', { className: 'recado' }, el('label', { htmlFor: 'feedback' }, 'O que deu certo, o que deu errado ou o que falta?'), campo, mandar, estado);
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const texto = campo.value.trim();
+      if (!texto) { campo.focus(); return; }
+      guardar();
+      mandar.disabled = campo.readOnly = true;
+      escrever(estado, 'Enviando…');
+      try {
+        await chamar('enviar_feedback', { p_id: id, p_texto: texto, p_tela: `${vista.sentido}/${vista.modo}`, p_celular: `${innerWidth}x${innerHeight} ${idioma.atual} ${navigator.userAgent}`.slice(0, 300) });
+        try { localStorage.removeItem(RASCUNHO); } catch { /* sem armazenamento */ }
+        // Se a pessoa já fechou ou abriu outro cartão, não mexe nele.
+        if (form.isConnected && $('folha').open) abrir('Obrigado!', el('p', { textContent: 'Seu feedback foi enviado e ajuda a melhorar o app.' }), botao('Pronto', 'cheia principal', fechar));
+        else avisar('Seu feedback foi enviado', false);
+      } catch (erro) {
+        mandar.disabled = campo.readOnly = false;
+        const falha = erro.status === 429 ? 'Muitos recados agora. Seu texto ficou guardado aqui: tente mais tarde.' : 'Não foi enviado. Seu texto ficou guardado aqui: confira a internet e tente de novo.';
+        escrever(estado, falha);
+        if (!form.isConnected || !$('folha').open) avisar(falha, false);
+      }
+    });
+    abrir('Enviar feedback', el('p', { textContent: 'O app está em teste, e a sua opinião ajuda a melhorar.' }), form,
+      el('p', { className: 'miudo', textContent: 'Só quem cuida do app lê. Não pedimos seu nome: vão junto o caminho aberto na tela, o tamanho da tela e o tipo de celular e navegador.' }));
   }
 
   // Pontos com relato válido num sentido e modo, com a fila de cada um.
