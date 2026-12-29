@@ -26,6 +26,18 @@
   #chave p { margin: 6px 0 14px; }
   #chave-botoes { display: grid; gap: 8px; }
   small b { color: #63f3bd; }
+  #acessos { margin-bottom: 28px; }
+  #hoje { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 14px; }
+  #hoje div { background: #153744; border: 1px solid #29505e; border-radius: 14px; padding: 10px 4px; text-align: center; }
+  #hoje b { display: block; font-size: 34px; line-height: 1.15; }
+  #hoje span, #acessos th { color: #a6c2cb; font-size: 14px; font-weight: 400; }
+  #acessos table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  #acessos td, #acessos th { padding: 8px 4px; text-align: center; border-top: 1px solid #29505e; }
+  #acessos thead th { border-top: 0; }
+  #acessos :is(td, th):first-child { text-align: left; }
+  #acessos tbody th { color: inherit; font-size: inherit; }
+  #acessos tr.total :is(td, th) { font-weight: 700; color: #63f3bd; }
+  #acessos small { display: block; margin-top: 10px; }
 </style>
 </head>
 <body>
@@ -34,6 +46,7 @@
   <p id="chave-texto" role="status"></p>
   <div id="chave-botoes"></div>
 </section>
+<section id="acessos" hidden></section>
 <header><h1>Feedbacks recebidos</h1><button id="atualizar">Atualizar</button></header>
 <p id="estado" role="status"></p>
 <main id="lista"></main>
@@ -54,8 +67,8 @@
     /SamsungBrowser/.test(c) ? 'Samsung' : /Edg/.test(c) ? 'Edge' : /Firefox|FxiOS/.test(c) ? 'Firefox' : /Chrome|CriOS/.test(c) ? 'Chrome' : /Safari/.test(c) ? 'Safari' : '',
     /^\d+x\d+/.exec(c)?.[0], / es /.test(c) ? 'em espanhol' : ''].filter(Boolean).join(', ');
 
-  const chamar = async (funcao, corpo) => {
-    const r = await fetch(`${SERVIDOR.url}/rest/v1/rpc/${funcao}`, { method: 'POST', headers: { apikey: SERVIDOR.chave, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_senha: senha(), ...corpo }), cache: 'no-store' });
+  const chamar = async (funcao, corpo, cabecalho) => {
+    const r = await fetch(`${SERVIDOR.url}/rest/v1/rpc/${funcao}`, { method: 'POST', headers: { apikey: SERVIDOR.chave, 'Content-Type': 'application/json', ...cabecalho }, body: JSON.stringify({ p_senha: senha(), ...corpo }), cache: 'no-store' });
     if (!r.ok) throw Object.assign(new Error(), { status: r.status });
     return r.json();
   };
@@ -103,6 +116,42 @@
     }
   }
 
+  /* Quantos abriram, marcaram e instalaram (servidor/013). Este celular se apresenta para ficar fora da contagem. */
+  const COLUNAS = ['abriram', 'marcaram', 'instalaram'];
+  const linha = (nome, n, classe = '') => {
+    const tr = document.createElement('tr');
+    tr.className = classe;
+    tr.append(Object.assign(el('th', nome), { scope: 'row' }), ...COLUNAS.map(c => el('td', n[c])));
+    return tr;
+  };
+  const nomeDia = (dia, i) => (i === 0 ? 'Hoje' : i === 1 ? 'Ontem' : dia.slice(8) + '/' + dia.slice(5, 7));
+  function desenharAcessos({ desde, total, dias }, semEste) {
+    const hoje = document.createElement('div');
+    hoje.id = 'hoje';
+    hoje.append(...COLUNAS.map(c => { const d = document.createElement('div'); d.append(el('b', dias[0][c]), el('span', c)); return d; }));
+    const tabela = document.createElement('table'), topo = document.createElement('thead'), corpo = document.createElement('tbody'), titulos = document.createElement('tr');
+    titulos.append(el('td', ''), ...COLUNAS.map(c => Object.assign(el('th', c), { scope: 'col' })));
+    topo.append(titulos);
+    corpo.append(...dias.slice(1).map((d, i) => linha(nomeDia(d.dia, i + 1), d)), linha('Total', total, 'total'));
+    tabela.append(topo, corpo);
+    $('acessos').hidden = false;
+    $('acessos').replaceChildren(el('h1', 'Acessos hoje'), hoje, tabela,
+      el('small', `Contando desde ${quandoFoi(desde)}. Cada celular conta uma vez por dia e uma vez no total${semEste ? ', sem este aqui' : ''}. Quem ficou menos de 5 segundos não entra.`),
+      el('small', 'Instalaram: puseram o app na tela inicial. Pode faltar quem instalou e ainda não abriu pelo ícone.'));
+  }
+  async function buscarAcessos() {
+    if (!senha()) return;
+    let aparelho = null;
+    try { aparelho = JSON.parse(ler('ponte-ao-vivo:v2'))?.aparelho || null; } catch { /* o app nunca abriu aqui */ }
+    try {
+      desenharAcessos(await chamar('ler_acessos', { p_aparelho: aparelho }, { 'x-entrada': senha() }), Boolean(aparelho)); // x-entrada: funciona também com o teste encerrado
+    } catch (e) {
+      const semNada = e.status === 403 || e.status === 404; // senha errada, ou o banco ainda não conta
+      $('acessos').hidden = semNada;
+      if (!semNada) $('acessos').replaceChildren(el('h1', 'Acessos'), el('small', 'Não consegui buscar agora. Confira a internet e toque em Atualizar.'));
+    }
+  }
+
   async function buscar() {
     if (!senha()) { $('estado').textContent = 'Este link está incompleto. Abra o link inteiro, com o código no final.'; return; }
     $('atualizar').disabled = true;
@@ -125,7 +174,7 @@
     }
     $('atualizar').disabled = false;
   }
-  const tudo = () => { buscarChave(); buscar(); };
+  const tudo = () => { buscarChave(); buscarAcessos(); buscar(); };
   $('atualizar').addEventListener('click', tudo);
   addEventListener('hashchange', tudo);
   addEventListener('pageshow', e => { if (e.persisted) tudo(); }); // voltou do app pelo botão do celular

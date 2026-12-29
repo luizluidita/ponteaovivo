@@ -1727,7 +1727,7 @@
       el('p', {}, el('b', { textContent: presentes.agora === 1 ? 'Só você no app agora.' : `${pessoas(presentes.agora)} no app agora.` }), ' São os celulares com o app aberto na tela, contando com o seu.'),
     ] : [];
     abrir(ligado ? 'Ao vivo' : 'Sem conexão', ...gente, el('p', { textContent: ligado
-      ? 'O que você marca aparece para todos em alguns segundos. O app não pede nome nem login: só guarda a marcação, a hora e um código sorteado para o seu aparelho, que também serve para contar quem está com o app aberto.'
+      ? 'O que você marca aparece para todos em alguns segundos. O app não pede nome nem login: só guarda a marcação, a hora e um código sorteado para o seu aparelho, que também serve para contar quem está com o app aberto, quem abriu em cada dia e quem instalou.'
       : 'Você está vendo as últimas marcações recebidas. O que você marcar agora será enviado quando a internet voltar, com o app aberto.' }));
     folhaViva = folhaConexaoViva;
   }
@@ -1736,8 +1736,19 @@
 
   let convite = null;
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); convite = e; });
-  addEventListener('appinstalled', () => { $('instalar').hidden = true; });
-  if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) $('instalar').hidden = true;
+  // O painel conta quantos instalaram (servidor/013). Avisa uma vez por aparelho; se falhar, tenta de novo na próxima vez que abrir pelo ícone.
+  const CHAVE_INSTALOU = 'ponte-ao-vivo:instalou';
+  async function contarInstalacao() {
+    $('instalar').hidden = true;
+    if (!COMPARTILHA) return;
+    try {
+      if (localStorage.getItem(CHAVE_INSTALOU) === aparelho) return;
+      await chamar('instalou', {});
+      localStorage.setItem(CHAVE_INSTALOU, aparelho);
+    } catch { /* fica para a próxima vez */ }
+  }
+  addEventListener('appinstalled', contarInstalacao);
+  if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) contarInstalacao();
 
   $('instalar').addEventListener('click', () => {
     if (convite) {

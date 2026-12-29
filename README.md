@@ -28,7 +28,7 @@ Em `site/`:
 - `estilo.css`: aparência
 - `app.js`: marcações, pessoas no app, desfazer, travessias e horários
 - `chegada.js`: recebe o que o app guardava no endereço antigo
-- `recados.html`: painel de quem cuida do app, só com o link que traz a senha: encerra e reabre o teste beta (`servidor/012`) e lista os feedbacks
+- `recados.html`: painel de quem cuida do app, só com o link que traz a senha: encerra e reabre o teste beta (`servidor/012`) mostra quantos abriram, marcaram e instalaram por dia (`servidor/013`) e lista os feedbacks
 - `sw.js` e `manifest.webmanifest`: instalação e uso sem internet
 
 Fora do site:
