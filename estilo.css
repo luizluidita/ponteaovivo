@@ -16,7 +16,8 @@ button svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentC
 button svg.cheio { fill: currentColor; stroke: none; }
 .principal { background: var(--verde); border-color: var(--verde); color: var(--escuro); }
 
-.app { height: 100vh; height: 100dvh; max-width: 480px; margin: 0 auto; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto auto; gap: 8px;
+/* svh, nunca dvh nem vh: no app instalado do Android o Chrome conta 56px da barra de endereço que não existe, e a última fileira some. */
+.app { height: 100%; height: 100svh; max-width: 480px; margin: 0 auto; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto auto; gap: 8px;
   padding: calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left)); }
 .topo { display: flex; align-items: center; gap: 10px; }
 .topo img { margin-left: 4px; }
@@ -77,7 +78,7 @@ h1 { font-size: 17px; line-height: 1.25; margin: 0; white-space: nowrap; }
 .acoes button { min-height: 62px; padding: 0 6px; gap: 9px; font-size: 17px; }
 .acoes button svg { width: 26px; height: 26px; }
 
-dialog { width: 100%; max-width: 520px; max-height: 93vh; max-height: 93dvh; margin: auto auto 0; border: 0; border-radius: 24px 24px 0 0; background: #fff; color: #10373c; color-scheme: light; padding: 12px 18px calc(16px + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
+dialog { width: 100%; max-width: 520px; max-height: 93vh; max-height: 93svh; margin: auto auto 0; border: 0; border-radius: 24px 24px 0 0; background: #fff; color: #10373c; color-scheme: light; padding: 12px 18px calc(16px + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
 dialog::backdrop { background: #082e38a3; }
 dialog button { background: #f0f5f5; border-color: transparent; }
 dialog button:focus-visible { outline-color: #3277cc; }
@@ -329,3 +330,9 @@ dialog:not(.compacta) .folha-topo { margin-bottom: 8px; }
 .recado textarea { display: block; width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; border: 1px solid #b0c9c6; border-radius: 12px; background: #fff; color: inherit; resize: vertical; }
 .recado textarea:focus-visible { outline: 3px solid #3277cc; outline-offset: 1px; }
 .recado button[disabled] { opacity: .6; }
+
+/* A folha se apoia no fim da tela medido em svh, e não no bottom: 0, pelo mesmo motivo da altura do .app. */
+@supports (height: 100svh) {
+  dialog { inset: 100svh 0 auto; margin: 0 auto; translate: 0 -100%; }
+  @media (orientation: landscape) and (max-height: 520px) { dialog { top: 50svh; translate: 0 -50%; } }
+}
