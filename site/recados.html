@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>Feedbacks recebidos</title>
+<title>Painel do Ponte ao Vivo</title>
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -18,10 +18,22 @@
   article.novo { border-color: #63f3bd; }
   article p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
   small { color: #a6c2cb; font-size: 13.5px; }
+  button.outro { background: #153744; color: inherit; border: 1px solid #29505e; }
+  button.perigo { background: #ff6569; }
+  button:disabled { opacity: .6; }
+  #chave { background: #153744; border: 2px solid #63f3bd; border-radius: 14px; padding: 14px; margin-bottom: 24px; }
+  #chave.encerrado { border-color: #ff6569; }
+  #chave p { margin: 6px 0 14px; }
+  #chave-botoes { display: grid; gap: 8px; }
   small b { color: #63f3bd; }
 </style>
 </head>
 <body>
+<section id="chave" hidden>
+  <h1 id="chave-titulo"></h1>
+  <p id="chave-texto" role="status"></p>
+  <div id="chave-botoes"></div>
+</section>
 <header><h1>Feedbacks recebidos</h1><button id="atualizar">Atualizar</button></header>
 <p id="estado" role="status"></p>
 <main id="lista"></main>
@@ -42,22 +54,68 @@
     /SamsungBrowser/.test(c) ? 'Samsung' : /Edg/.test(c) ? 'Edge' : /Firefox|FxiOS/.test(c) ? 'Firefox' : /Chrome|CriOS/.test(c) ? 'Chrome' : /Safari/.test(c) ? 'Safari' : '',
     /^\d+x\d+/.exec(c)?.[0], / es /.test(c) ? 'em espanhol' : ''].filter(Boolean).join(', ');
 
+  const chamar = async (funcao, corpo) => {
+    const r = await fetch(`${SERVIDOR.url}/rest/v1/rpc/${funcao}`, { method: 'POST', headers: { apikey: SERVIDOR.chave, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_senha: senha(), ...corpo }), cache: 'no-store' });
+    if (!r.ok) throw Object.assign(new Error(), { status: r.status });
+    return r.json();
+  };
+
+  /* Chave do teste beta (servidor/012). Encerrar guarda a senha neste celular: é ela que deixa só ele continuar entrando no app. */
+  const quandoFoi = t => new Date(t).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const guardarEntrada = () => { try { localStorage.setItem('ponte-ao-vivo:entrada', senha()); localStorage.removeItem('ponte-ao-vivo:encerrado'); return true; } catch { return false; } };
+  const botao = (texto, classe, acao) => { const b = el('button', texto); b.className = classe; b.addEventListener('click', acao); return b; };
+  function mostrarChave(titulo, texto, ...botoes) {
+    $('chave').hidden = false;
+    $('chave-titulo').textContent = titulo;
+    $('chave-texto').textContent = texto;
+    $('chave-botoes').replaceChildren(...botoes);
+  }
+  function desenharChave({ aberto, desde }) {
+    $('chave').classList.toggle('encerrado', !aberto);
+    if (aberto) {
+      mostrarChave('Teste beta aberto', 'Qualquer pessoa com o link do app consegue usar.', botao('Encerrar o teste', 'perigo', () =>
+        mostrarChave('Encerrar o teste agora?', 'O app para para todo mundo, e as notificações também. Só você continua entrando, neste celular.',
+          botao('Sim, encerrar', 'perigo', () => mudarChave(false)), botao('Cancelar', 'outro', () => desenharChave({ aberto, desde })))));
+    } else {
+      mostrarChave('Teste beta encerrado', `Fechado para todo mundo desde ${quandoFoi(desde)}. Só você entra, pelo botão abaixo.`,
+        botao('Entrar no app', '', () => { if (guardarEntrada()) location.href = './'; else $('chave-texto').textContent = 'Este navegador não guarda dados. Abra este link no Chrome, fora da aba anônima.'; }),
+        botao('Ver a tela que os outros veem', 'outro', () => { guardarEntrada(); location.href = './#ver-encerrado'; }),
+        botao('Abrir o app para todos', 'outro', () => mostrarChave('Abrir o app para todos?', 'Todo mundo volta a usar, e as notificações voltam para quem tinha ligado.',
+          botao('Sim, abrir', '', () => mudarChave(true)), botao('Cancelar', 'outro', () => desenharChave({ aberto, desde })))));
+    }
+  }
+  async function mudarChave(abrir) {
+    $('chave-botoes').querySelectorAll('button').forEach(b => { b.disabled = true; });
+    $('chave-texto').textContent = 'Um momento…';
+    try {
+      const estado = await chamar('teste', { p_aberto: abrir });
+      if (!abrir) guardarEntrada();
+      desenharChave(estado);
+    } catch {
+      mostrarChave('Não tenho certeza se mudou', 'A internet falhou no meio. Toque para conferir como ficou.', botao('Conferir', '', buscarChave));
+    }
+  }
+  async function buscarChave() {
+    if (!senha()) return;
+    try { desenharChave(await chamar('teste', {})); } catch (e) {
+      if (e.status === 403 || e.status === 404) $('chave').hidden = true; // senha errada, ou o banco ainda não tem a chave
+      else mostrarChave('Teste beta', 'Não consegui ver se está aberto ou encerrado. Confira a internet.', botao('Tentar de novo', '', buscarChave));
+    }
+  }
+
   async function buscar() {
     if (!senha()) { $('estado').textContent = 'Este link está incompleto. Abra o link inteiro, com o código no final.'; return; }
     $('atualizar').disabled = true;
     $('estado').textContent = 'Buscando…';
     try {
-      const r = await fetch(`${SERVIDOR.url}/rest/v1/rpc/ler_feedback`, { method: 'POST', headers: { apikey: SERVIDOR.chave, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_senha: senha() }), cache: 'no-store' });
-      if (!r.ok) throw Object.assign(new Error(), { status: r.status });
-      const lista = await r.json();
+      const lista = await chamar('ler_feedback', {});
       const novos = lista.filter(f => f.t > antes).length;
       $('estado').textContent = lista.length ? `${lista.length} no total${novos ? `, ${novos} ${novos === 1 ? 'novo' : 'novos'}` : ''}. Os mais recentes vêm primeiro.` : 'Ninguém enviou feedback ainda.';
       $('lista').replaceChildren(...lista.map(f => {
         const cartao = document.createElement('article');
         const pe = document.createElement('small');
         if (f.t > antes) { cartao.className = 'novo'; pe.append(el('b', 'Novo'), ' · '); }
-        const quando = new Date(f.t).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-        pe.append([quando, ...(f.tela || '').split('/').map(x => TELAS[x] || x), celular(f.celular || '')].filter(Boolean).join(' · '));
+        pe.append([quandoFoi(f.t), ...(f.tela || '').split('/').map(x => TELAS[x] || x), celular(f.celular || '')].filter(Boolean).join(' · '));
         cartao.append(el('p', f.texto), pe);
         return cartao;
       }));
@@ -67,9 +125,11 @@
     }
     $('atualizar').disabled = false;
   }
-  $('atualizar').addEventListener('click', buscar);
-  addEventListener('hashchange', buscar);
-  buscar();
+  const tudo = () => { buscarChave(); buscar(); };
+  $('atualizar').addEventListener('click', tudo);
+  addEventListener('hashchange', tudo);
+  addEventListener('pageshow', e => { if (e.persisted) tudo(); }); // voltou do app pelo botão do celular
+  tudo();
 })();
 </script>
 </body>

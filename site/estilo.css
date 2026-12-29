@@ -329,3 +329,12 @@ dialog:not(.compacta) .folha-topo { margin-bottom: 8px; }
 .recado textarea { display: block; width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; border: 1px solid #b0c9c6; border-radius: 12px; background: #fff; color: inherit; resize: vertical; }
 .recado textarea:focus-visible { outline: 3px solid #3277cc; outline-offset: 1px; }
 .recado button[disabled] { opacity: .6; }
+
+/* Teste beta encerrado: cobre o app inteiro. */
+#encerrado { position: fixed; inset: 0; z-index: 20; overflow-y: auto; background: var(--fundo); display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 12px; text-align: center;
+  padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom)); }
+#encerrado img { flex: none; }
+#encerrado h2 { font-size: 26px; line-height: 1.2; margin-top: 8px; outline: 0; }
+#encerrado p { margin: 0; max-width: 340px; font-size: 17px; line-height: 1.45; color: var(--suave); }
+#encerrado p:first-of-type { color: var(--texto); font-weight: 650; }
+#encerrado button { flex: none; margin-top: 12px; padding: 0 22px; }

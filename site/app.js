@@ -558,17 +558,52 @@
   let relogioEnvio = null;
   const relogioPendente = () => relogioEnvio !== null;
 
+  /* O teste beta pode ser encerrado (servidor/012): o servidor passa a recusar tudo com 423, e esta tela cobre o app.
+     Fica anotado no aparelho para já abrir assim, mesmo sem internet; sai sozinha quando o teste reabre. */
+  const ENCERRADO = 423;
+  const CHAVE_ENCERRADO = 'ponte-ao-vivo:encerrado';
+  // Só existe no celular de quem cuida do app: a página recados.html guarda aqui a senha que passa pela trava. Lida a cada chamada, porque o app pode já estar aberto.
+  const lerEntrada = () => { try { return localStorage.getItem('ponte-ao-vivo:entrada'); } catch { return null; } };
+  let encerrado = false;
+  function mostrarEncerrado(sim) {
+    if (sim === encerrado) return;
+    encerrado = sim;
+    try { if (sim) localStorage.setItem(CHAVE_ENCERRADO, 'sim'); else localStorage.removeItem(CHAVE_ENCERRADO); } catch { /* o servidor diz de novo */ }
+    if (sim) {
+      $('folha').close();
+      window.speechSynthesis?.cancel();
+    }
+    cobrir(sim);
+  }
+  function cobrir(sim, previa = false) {
+    document.querySelector('.app').inert = sim;
+    $('encerrado').hidden = !sim;
+    if (!sim) return;
+    const outro = idioma.atual === 'es' ? 'pt' : 'es';
+    const troca = botao('', '', async () => { await idioma.escolher(outro); location.reload(); });
+    troca.textContent = outro === 'es' ? 'Español' : 'Português';
+    troca.lang = outro;
+    const titulo = el('h2', { textContent: 'O teste beta terminou', tabIndex: -1 });
+    $('encerrado').replaceChildren(Object.assign(new Image(96, 96), { src: 'icones/marca.svg', alt: '' }), titulo,
+      el('p', { textContent: 'Obrigado por participar!' }),
+      el('p', { textContent: 'O Ponte ao Vivo está fechado enquanto corrigimos os erros. Quando ele voltar, é só abrir de novo por aqui.' }),
+      previa ? botao('Voltar ao app', 'principal', () => cobrir(false)) : troca);
+    titulo.focus();
+  }
+
   async function chamar(funcao, corpo, comAparelho = true) {
+    const entrada = lerEntrada();
     const corte = new AbortController();
     const relogio = setTimeout(() => corte.abort(), 15000);
     try {
       const r = await fetch(`${SERVIDOR.url}/rest/v1/rpc/${funcao}`, {
         method: 'POST',
-        headers: { apikey: SERVIDOR.chave, 'Content-Type': 'application/json' },
+        headers: { apikey: SERVIDOR.chave, 'Content-Type': 'application/json', ...(entrada && { 'x-entrada': entrada }) },
         body: JSON.stringify(comAparelho ? { p_aparelho: aparelho, ...corpo } : corpo),
         signal: corte.signal,
         keepalive: true, // termina o envio mesmo se a pessoa sair do app
       });
+      if (r.status === ENCERRADO) mostrarEncerrado(true);
       if (!r.ok) throw Object.assign(new Error(`${funcao}: ${r.status}`), { status: r.status });
       return r.status === 204 ? null : await r.json();
     } finally {
@@ -636,7 +671,7 @@
   let presencaEm = -Infinity;
   let vezPresenca = 0;
   async function marcarPresenca() {
-    if (!COMPARTILHA || document.hidden) return;
+    if (!COMPARTILHA || document.hidden || encerrado) return;
     const vez = ++vezPresenca;
     presencaEm = Date.now();
     const n = await chamar('presenca', {}).catch(() => null);
@@ -645,7 +680,7 @@
     if (folhaViva === folhaConexaoViva) folhaConexao();
   }
   function sairDaPresenca() {
-    if (!COMPARTILHA) return;
+    if (!COMPARTILHA || encerrado) return;
     vezPresenca++;
     chamar('presenca', { p_saiu: true }).catch(() => {}); // sem internet, deixa de contar sozinho em pouco tempo
   }
@@ -655,9 +690,11 @@
     enviando = true;
     ultimaBusca = Date.now();
     try {
-      envioAtual = enviar();
+      // Encerrado, só pergunta se já reabriu; o que falta mandar fica guardado para a volta.
+      envioAtual = encerrado ? Promise.resolve() : enviar();
       const falha = await envioAtual.then(() => null, e => e);
       const lista = await chamar('ler', {}); // mesmo com o envio recusado, continua recebendo o que os outros marcam
+      mostrarEncerrado(false);
       if (falha && !falha.status) throw falha;
       if (document.hidden) { enviando = false; return; } // busca de novo ao voltar, para o alerta não se perder
       // Refaz a base com os dados antigos na hora e na tela de agora: só o que chegou é novidade.
@@ -862,7 +899,7 @@
 
   let localizando = false;
   async function conferirPerto() {
-    if (!lembrarPerto || localizando || document.hidden) return;
+    if (!lembrarPerto || localizando || document.hidden || encerrado) return;
     localizando = true;
     try {
       let aqui = ondeEstou(await localizar(false));
@@ -1116,6 +1153,7 @@
   let botoesDeAntes = [];     // onde estava cada botão quando o cartão mudou sozinho
   let ultimoClique = null;
   function abrir(titulo, ...conteudo) {
+    if (encerrado) return;
     clearInterval(relogioFolha);
     folhaViva = null;
     abriuEm = performance.now();
@@ -1760,12 +1798,13 @@
   mostrarPausa();
   mostrarSom();
   desenhar();
+  try { if (localStorage.getItem(CHAVE_ENCERRADO)) mostrarEncerrado(true); } catch { /* o servidor diz */ }
   new ResizeObserver(desenharVeiculos).observe(document.querySelector('.mapa'));
   // Busca a cada 10 s nos 2 minutos depois de abrir ou tocar, e a cada 30 s depois, para poupar internet e servidor.
   const atualizar = () => { if (!document.hidden) { desenhar(); if (!relogioPendente()) sincronizar(); } };
   setInterval(() => {
     if (Math.abs(Date.now() - presencaEm) >= CADA_PRESENCA - 500) marcarPresenca();
-    const espera = Date.now() - ultimoToque < 2 * MINUTO ? 10000 : 30000;
+    const espera = encerrado ? MINUTO : Date.now() - ultimoToque < 2 * MINUTO ? 10000 : 30000;
     if (Math.abs(Date.now() - ultimaBusca) >= espera - 500) atualizar();
   }, 10000);
   addEventListener('pointerdown', () => { ultimoToque = Date.now(); });
@@ -1807,6 +1846,7 @@
       ...(self.chegada.instalado ? [el('p', { textContent: 'Instale de novo e apague o ícone antigo.' }), botao('Instalar app', 'cheia', () => $('instalar').click())] : []),
       ...(self.chegada.avisos && PODE_AVISAR ? [el('p', { textContent: 'Para continuar recebendo avisos com o app fechado, ligue as notificações de novo.' }), botao('Ligar notificações', 'cheia principal', () => trocarAvisos('pedidos'))] : []));
   }
+  else if (tipoAviso === 'ver-encerrado') cobrir(true, true); // recados.html mostra a quem cuida do app a tela que os outros veem
   // O navegador pode trocar o endereço de entrega: confirma a inscrição a cada abertura.
   if (avisosLigados()) inscrever(avisos).catch(() => {});
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
